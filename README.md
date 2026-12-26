@@ -146,6 +146,5 @@ cannot make you blunder; the price is that you play a little less than the most 
 ---
 ## What changed (Super Chess 3)
 - **Start page:** the APK, the IPA and the EXE open `app-start/index.html` first; its Start button opens the app.
-- **Android floating window:** native orange-and-black window. It reads the board of any chess app from the screen (put a frame on the board, show the starting position once, tap Learn; or through accessibility labels when the app has them), shows eval and best move with the built-in Stockfish, and has a smart Auto move.
-- **Floating window (Android and Windows):** the userscript itself over any chess app. Tap Board area, fit the frame, show the starting position, tap Learn. Boxes are square outlines on the real board. A position is analysed once, after the opponent moves. `userscript/src` is older than `userscript/chess-helper.user.js`: do not run `build.js`.
+- **Floating window (Android and Windows):** the userscript itself over any chess app. The board is found and read from the screen automatically (no setup). The first time in a new app or piece style, open a new game once so the pieces are learned; after that it is remembered. Boxes are square outlines on the real board. A position is analysed once, after the opponent moves. `userscript/src` is older than `userscript/chess-helper.user.js`: do not run `build.js`.
 - **Windows:** the installer and the portable zip are for Windows 10 and 11.

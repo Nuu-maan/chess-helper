@@ -6,7 +6,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
 #app button{flex:1;background:#000;color:#ff7a00;border:1px solid #ff7a00;border-radius:8px;padding:7px 4px}
 #msg{width:100%;font-size:11px;color:#bbb}
 </style></head><body>
-<div id="app"><button data-c="frame">Board area</button><button data-c="learn">Learn</button><button data-c="flip">Flip</button><div id="msg"></div></div>
+<div id="app"><div id="msg"></div></div>
 <script>
 // The floating window of the APK and the EXE: the userscript itself, fed by the app's screen reader. window.__chApp is all it needs.
 (function () {
@@ -28,7 +28,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
     const turned = (i) => (st.flip ? 63 - i : i);
     let lastMarks = '', lastBlock = '';
     window.__chApp = {
-        hint: 'Show your chess game. Tap "Board area", fit the frame on the board, set the starting position and tap "Learn".',
+        hint: 'Show your chess game on the screen. The board is read by itself.',
         read() {
             if (!st.board || st.board.length !== 64) return null;
             // the app already sends the board in the userscript order: a8 first, "." = empty
@@ -63,8 +63,6 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
         close() { send('close'); },
         maxHeight: () => (android ? android.maxHeight() : 640)
     };
-    for (const b of document.querySelectorAll('#app button')) b.addEventListener('click', () => send(b.dataset.c));
-
     if (android) {
         new ResizeObserver(() => send('size', document.body.scrollHeight)).observe(document.body);
         // typing in the delay box needs the window to take the keyboard
