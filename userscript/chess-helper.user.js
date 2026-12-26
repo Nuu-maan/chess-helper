@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Super Chess - best move on any chess website (no AI)
 // @namespace    https://github.com/hhhhhahajnzannzj/chess-helper
-// @version      2.9.2
-// @description  Reads the board of the page (any chess website), finds the move with Stockfish 19 or Patricia 5.1 (Aggressive) in your browser and draws the boxes and the arrow on the board. Traps and gambits, Human-Like (elo adapts to a higher-rated opponent), opponent prediction, block other squares, Auto move on any page with a free-text delay box (Human, 1s, 0.5s: Human plays with natural varying timing, faster on easy moves and bullet pace on a low clock; a number of seconds is exact), Turn sound, opening name, PC / Mobile layout, Smart Clock (risk), Danger check, Safe-Move mode, opening + top replies and premove hint. The engine search was upgraded (stronger narrow MultiPV search, deeper check of close moves, wider Best/Mid/Worst pass, more hash and think time). The helper window opens by itself.
+// @version      2.10.0
+// @description  Reads the board of the page (any chess website), finds the move with Stockfish 19 or Patricia 5.1 (Aggressive) in your browser and draws the boxes and the arrow on the board. Traps and gambits, Human-Like (elo adapts to a higher-rated opponent), block other squares, Auto move on any page with a free-text delay box (Human, 1s, 0.5s: Human plays with natural varying timing, faster on easy moves and bullet pace on a low clock; a number of seconds is exact), Turn sound, opening name, PC / Mobile layout, Smart Clock (risk), Danger check, Safe-Move mode, opening + top replies. The engine search was upgraded (stronger narrow MultiPV search, deeper check of close moves, wider Best/Mid/Worst pass, more hash and think time). The helper window opens by itself.
 // @author       Super Chess
 // @license      GPL-3.0-or-later
 // @match        *://*/*
@@ -877,14 +877,6 @@
     }
 
     // 8) Premove hint: same best reply for the opponent's top 2 moves
-    function sameBestReply(answers) {
-        return !!(answers && answers.length >= 2 && answers[0] && answers[0] === answers[1]);
-    }
-    function premoveHintText(replies, answerText) {
-        if (!replies || replies.length < 2 || !answerText) return '';
-        return 'Premove hint: ' + answerText + ' works against both ' + replies[0] + ' and ' + replies[1];
-    }
-
     // Analysis game extras: plain-words coach notes and engine-line text (our own wording, no copied chess.com text)
     function coachNote(ply) {
         if (!ply) return '';
@@ -1373,6 +1365,7 @@
         return {rd: null, adapter: null, errors};
     }
     function readBoard() {
+        if (window.__chApp) return window.__chApp.read();
         let host = '';
         try { host = location.hostname; } catch (e) { /* no location */ }
         const r = runAdapters(SITE_ADAPTERS, host, {siteAdapters: settings.siteAdapters !== false});
@@ -1450,6 +1443,7 @@
      * (null when not found). `pick` turns an element's text into a number or null.
      */
     function _pagePair(rd, selector, pick) {
+        if (rd.kind === 'app') return window.__chApp.pair(pick);
         const b = rd.el.getBoundingClientRect();
         const cy = (b.top + b.bottom) / 2;
         let bottom = null, top = null, bd = 1e9, td = 1e9;
@@ -2455,10 +2449,10 @@
     const DEFAULTS = {
         enabled: true, side: 'auto', thinkLevel: 2, rating: 'auto', human: false, aggressive: false, fastMate: true, avoidDraws: false, three: true, block: 0, lineShown: true, automove: false,
         autoDelay: 500,
-        gambit: 1, gambitName: '', predict: true, hideArrows: true, deviceMode: 'auto',
+        gambit: 1, gambitName: '', hideArrows: true, deviceMode: 'auto',
         sound: false, opening: false,
         // hidden features: off by default and their buttons are not shown in the window
-        tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, evalBar: false, premoveHint: false,
+        tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, evalBar: false,
         siteAdapters: false, coachNotes: false,
         hideDebug: true, x: null, y: 60, collapsed: false, features: true, shown: {}
     };
@@ -3404,7 +3398,7 @@
         winPct, moveAccuracy, lossCap, safeLimits, thinkTime, blurOf, sigmaOf, humanPick, strengthPick, Meter, lineScore, ACC, MATE_SCORE,
         humanEloFor, effectiveElo, parseAutoDelay, autoDelayText, autoDelayModel, autoWaitMs, autoThinkBudget, detectDevice, detectSiteKind,
         pieceCount, boardFromFen, tablebaseText, tablebaseLookup, attacksSquare, attackersOf, pinnedToKing, dangerTags, safePick,
-        shortMove, topReplies, openingLineText, opponentProfile, smartClockMs, smartDelayMs, brilliantPick, evalBarModel, sameBestReply, premoveHintText,
+        shortMove, topReplies, openingLineText, opponentProfile, smartClockMs, smartDelayMs, brilliantPick, evalBarModel, 
         runAdapters, SITE_ADAPTERS, readChessCom, readLichess, readGeneric, readBoard, coachNote, pvLineText, openingEco,
         gambits, gambitChoice, GAMBIT_DATA, classifyMove, REVIEW_CLASSES, REVIEW_LABELS, MOVE_COLORS, pieceFromText, makePatricia, UciEngine, decide, Engines, givesCheck, setSettings: (o) => Object.assign(settings, o), settings};
 
@@ -3528,6 +3522,7 @@
             host,
             /** @param moves [{from, to, kind: 'best'|'mid'|'worst', label, sub}] */
             show(el, flipped, moves) {
+                if (window.__chApp) window.__chApp.marks(moves || []);
                 state = {el, flipped, moves: moves || []};
                 start();
             },
@@ -3536,6 +3531,7 @@
                 draw();
                 dangerEl.style.display = 'none';
                 place();
+                if (window.__chApp) window.__chApp.marks([]);
             },
             /** Hides the live eval bar (when the Eval bar switch is turned off). */
             hideEvalBar() { bar.style.display = 'none'; },
@@ -3963,6 +3959,16 @@
         }
 
         async function playInner(rd, from, to, promo, expected, avoid, before) {
+            if (rd.kind === 'app') {                        // app mode: the window taps the real app; only a changed board counts
+                if (promo && promo !== 'q') return {ok: false, reason: 'Pick the ' + promo.toUpperCase() + ' promotion yourself: a tap can only choose the queen.'};
+                for (let n = 0; n < 2; n++) {
+                    window.__chApp.move(from, to, promo);
+                    const res = await waitChange(before, expected, 3000);
+                    if (res) return {ok: true, how: n ? 'tap, second try' : 'tap'};
+                    alog('tap: the board did not change');
+                }
+                return {ok: false, reason: 'The app did not take the taps. Check that tapping is allowed and that this window is not covering the board.'};
+            }
             await ensureVisible(rd);
             const site = siteKind();
             const a = squareCentre(rd, from), b = squareCentre(rd, to);
@@ -4245,6 +4251,7 @@
              * @param sig   the position the blocker belongs to. Showing it again for the same position keeps the gesture that is going on.
              */
             show(el, flipped, allow, mode, sig) {
+                if (window.__chApp) window.__chApp.block(allow);
                 const set = new Set(allow);
                 if (st && !st.released && st.el === el && st.flipped === flipped && st.mode === mode && st.sig === sig && sameSet(st.allow, set)) return;
                 const same = !!st && !st.released && st.sig === sig && st.el === el;       // the same position: only the free squares change
@@ -4303,10 +4310,10 @@
         ['power', 'Helper ON / OFF'], ['engine', 'Engine: Stockfish 19 / Patricia 5.1'], ['mate', 'Fast Checkmate 100%'], ['draws', 'Avoid draws'],
         ['human', 'Human-Like'], ['hidedebug', 'Hide debug'], ['rating', 'Rating (read from the page)'], ['think', 'Think time'],
         ['side', 'My piece'], ['both', 'Both sides'], ['auto', 'Auto move'], ['delay', 'Auto move delay'], ['three', 'Best / Mid / Worst boxes'], ['block', 'Block other squares'],
-        ['line', 'Show best line'], ['gambit', 'Traps and gambits'], ['predict', 'Predict the opponent'], ['arrows', 'Hide the site arrows'],
+        ['line', 'Show best line'], ['gambit', 'Traps and gambits'], ['arrows', 'Hide the site arrows'],
         ['sound', 'Turn sound'], ['opening', 'Show opening'],
         ['danger', 'Danger check'], ['safemove', 'Safe-Move mode'], ['openingplus', 'Opening + opponent replies'],
-        ['smartclock', 'Smart Clock (risk)'], ['brilliant', 'Brilliant Mode'], ['premove', 'Premove hint'],
+        ['smartclock', 'Smart Clock (risk)'], ['brilliant', 'Brilliant Mode'],
         ['device', 'Device (PC / Mobile)'], ['howto', 'How to use']
     ];
     const HOW_TO = 'The window opens by itself when a chess board is on the page. Scroll this window if it is long.\n\n' +
@@ -4315,7 +4322,6 @@
         '• Engine: Stockfish 19 (normal) or Patricia 5.1 (Aggressive: attacks and checks, but only when Stockfish rates the move safe). The best move comes from a deep narrow search, close moves are checked deeper and the Best / Mid / Worst boxes come from a separate short wide pass. The line "Engine: ... depth ... nodes" shows the real search.\n' +
         '• Human-Like OFF: the real engine move, full strength. ON: a Stockfish-guided human of your rating. When the opponent\'s rating on the page is higher than yours it plays just below the opponent (enemy 2500, you 2000 = plays like 2450). The accuracy of the whole game stays between 70 and 85 %.\n' +
         '• Traps and gambits: Traps = sound moves from a book that set traps. Every book move is checked by the live engine first. "Opening" picks one opening from the book.\n' +
-        '• Predict the opponent: while the opponent thinks, the engine guesses his move and prepares your answer, so it is shown at once when he plays it.\n' +
         '• Block other squares (On or Black): while moves are shown, every square except the box squares is covered and cannot be touched, so you cannot misclick. A piece dropped on a covered square goes back to where it came from, and the cover stays however often you try. It is gone only when you play one of the shown moves. Turn the button OFF, or press Alt+H, to free the board. (Lichess ignores moves that a script sends, so there the piece may not go back by itself.)\n' +
         '• Auto move: plays the suggested move on the board by itself, on any page with a board. It detects the website (chess.com, lichess.org or another chess site) and moves the piece the way that site accepts it (the board\'s own move on chess.com, the page\'s own connection on Lichess, mouse / pointer / touch events elsewhere). Tap the button to turn it ON or OFF; the switch is remembered on this browser.\n' +
         '• Auto move delay: type it in the box. "Human" plays like a person: the timing works like Smart Clock (risk) but varies every move, thinks longer on hard/dangerous positions, is quick on easy or obvious moves and plays at bullet pace when the clock is low. A time like "1s" or "0.5s" (or "300ms") is exact: the search is fitted inside it and the move is played exactly then. "0" or blank means no delay.\n' +
@@ -4326,7 +4332,6 @@
         '• Opening + opponent replies: shows the opening name and the opponent\'s top 2 replies.\n' +
         '• Smart Clock (risk): more time on critical moves, instant under 10 s, anti-flag mode in bullet. With Auto move ON it also shortens the Auto move delay as YOUR clock runs down, like a premove: under 15 s 40 % of the delay (0.5 s -> 0.2 s), under 10 s 20 %, 5 s or less 4 % (0.02 s). The clock is read from the page.\n' +
         '• Brilliant Mode: when the position has a real Brilliant move (a sacrifice the engine still rates the best, in a position that is not already won), it plays it. The search takes the same time. No Brilliant move: the normal move.\n' +
-        '• Premove hint: when your best reply is the same against the opponent\'s top 2 moves, it says so.\n' +
         '• Device: a PC or laptop gets the PC layout, a phone gets the mobile layout (bigger buttons, touch first).\n' +
         '• Think time: Instant, Fast, Normal, Deep. With little time on your clock it thinks faster by itself.\n' +
         '• Hide the site arrows: hides the green hint arrow of chess.com.\n' +
@@ -4362,7 +4367,7 @@
             return e;
         };
         const api = {host, onChange() {}, onClose() {}, debugLines: [], engineInfo: () => ''};
-        const shown = (k) => settings.shown[k] !== false;
+        const shown = (k) => settings.shown[k] !== false && !(window.__chApp && (k === 'device' || k === 'arrows'));   // app mode: no page to adapt to
         let howOpen = false, choosing = false, pickingGambit = false;
         let asking = null;                                  // {text, yesLabel, onYes}: a question shown inside the window (a page dialog may be blocked)
 
@@ -4475,7 +4480,6 @@
                     }));
                 }
             }
-            if (shown('predict')) f.appendChild(btn('Predict opponent: ' + (settings.predict ? 'ON' : 'OFF'), settings.predict, () => { save('predict', !settings.predict); changed(); }));
             if (shown('arrows')) f.appendChild(btn('Hide the site arrows: ' + (settings.hideArrows ? 'ON' : 'OFF'), settings.hideArrows, () => { save('hideArrows', !settings.hideArrows); changed(); }));
             const r5 = row(shown('sound') && btn('Turn sound: ' + (settings.sound ? 'ON' : 'OFF'), settings.sound, () => { save('sound', !settings.sound); changed(); }),
                 shown('opening') && btn('Show opening: ' + (settings.opening ? 'ON' : 'OFF'), settings.opening, () => { save('opening', !settings.opening); changed(); }));
@@ -4485,8 +4489,7 @@
             const t2 = row(shown('safemove') && btn('Safe-Move mode: ' + (settings.safeMode ? 'ON' : 'OFF'), settings.safeMode, () => { save('safeMode', !settings.safeMode); changed(); }),
                 shown('openingplus') && btn('Opening + replies: ' + (settings.openingReplies ? 'ON' : 'OFF'), settings.openingReplies, () => { save('openingReplies', !settings.openingReplies); changed(); }));
             if (t2) f.appendChild(t2);
-            const t3 = row(shown('smartclock') && btn('Smart Clock (risk): ' + (settings.smartClock ? 'ON' : 'OFF'), settings.smartClock, () => { save('smartClock', !settings.smartClock); changed(); }),
-                shown('premove') && btn('Premove hint: ' + (settings.premoveHint ? 'ON' : 'OFF'), settings.premoveHint, () => { save('premoveHint', !settings.premoveHint); changed(); }));
+            const t3 = row(shown('smartclock') && btn('Smart Clock (risk): ' + (settings.smartClock ? 'ON' : 'OFF'), settings.smartClock, () => { save('smartClock', !settings.smartClock); changed(); }));
             if (t3) f.appendChild(t3);
             if (shown('brilliant')) f.appendChild(btn('Brilliant Mode: ' + (settings.brilliantMode ? 'ON' : 'OFF'), settings.brilliantMode, () => { save('brilliantMode', !settings.brilliantMode); changed(); }));
             if (shown('device')) {
@@ -4586,7 +4589,7 @@
         let drag = null;
         const bar = $('drag');
         bar.addEventListener('pointerdown', (e) => {
-            if (e.target.tagName === 'BUTTON') return;
+            if (window.__chApp || e.target.tagName === 'BUTTON') return;          // app mode: the app window is what moves
             drag = {dx: e.clientX - host.offsetLeft, dy: e.clientY - host.offsetTop};
             bar.setPointerCapture(e.pointerId);
         });
@@ -4629,9 +4632,20 @@
             clearTimeout(closeArm);
             host.remove();
             api.onClose();
+            if (window.__chApp) window.__chApp.close();
         });
         window.addEventListener('resize', clampPos);
         api.mount = () => {
+            if (window.__chApp) {                                       // the APK / EXE floating window: the card is the whole window
+                if (!host.isConnected) document.body.appendChild(host);
+                host.style.position = 'static';
+                const st = document.createElement('style');
+                st.textContent = '.card{width:300px;background:#000;border:2px solid #ff7a00}.bar{background:#000}.bar b{color:#ff7a00}button.b{background:#000;border:1px solid #ff7a00;color:#ff7a00}' +
+                    'button.b.on{background:#ff7a00;color:#000}.move{color:#ff7a00}.body>*{flex-shrink:0}.body{max-height:' + window.__chApp.maxHeight() + 'px}';
+                if (!root.querySelector('style[data-app]')) { st.setAttribute('data-app', '1'); root.appendChild(st); }
+                api.refresh();
+                return;
+            }
             if (!host.isConnected) document.documentElement.appendChild(host);
             clampPos();
             api.refresh();
@@ -4647,9 +4661,9 @@
         job: 0, stableSig: '', stableCount: 0, actedSig: '', lastPos: '', mounted: false, closed: false, lastRd: null, lostSince: 0,
         everFound: false, expectBoard: null, expectAcc: null, mine: 'w', turn: null, guessed: false, trail: [], thinking: false, thinkMsg: '',
         rating: {me: null, opp: null}, clocks: {me: null, opp: null}, result: null, resultSig: '', tPage: 0, tRating: 0,
-        game: {positions: [], moves: []}, evals: new Map(), plies: [], pre: null, predLine: '', engineLine: '', hidden: false,
+        game: {positions: [], moves: []}, evals: new Map(), plies: [], engineLine: '', hidden: false,
         posAt: 0, curFen: '', soundKey: '',
-        oppTimes: [], turnAt: 0, dangerLine: '', tbLine: '', openLine: '', oppLine: '', premoveLine: '', oppStyle: '', adapterLine: '', tbFen: '', tbJob: 0
+        oppTimes: [], turnAt: 0, dangerLine: '', tbLine: '', openLine: '', oppLine: '', oppStyle: '', adapterLine: '', tbFen: '', tbJob: 0
     };
     const sideName = (c) => (c === 'w' ? 'White' : 'Black');
     const keyOf = (board, turn) => board.join('') + turn;
@@ -4738,7 +4752,6 @@
         out.push('Clock: me ' + (S.clocks.me === null ? '?' : S.clocks.me.toFixed(0) + ' s') + ', opponent ' + (S.clocks.opp === null ? '?' : S.clocks.opp.toFixed(0) + ' s') + (lowClock(30) ? ' (low: faster thinking)' : ''));
         out.push('Game: ' + S.game.moves.length + ' moves recorded · ' + (S.result ? 'RESULT: ' + resultWords(S.result).line : 'running'));
         out.push('Accuracy of my moves so far: ' + (meter.n ? meter.mean().toFixed(1) + ' % over ' + meter.n + ' moves' : 'no move yet') + ' (Human-Like aims at ' + (meter.target ? meter.target.toFixed(0) : ACC.TARGET) + ' %, inside ' + ACC.LOW + '-' + ACC.HIGH + ' %)');
-        if (S.pre) out.push('Prediction: ' + (S.pre.text || '…') + (S.pre.res ? ' → my answer is ready' : ' → preparing my answer'));
         const bs = gambits.stats();
         out.push('Book: ' + bs.lines + ' lines · ' + GAMBIT_NAMES[settings.gambit] + (settings.gambit > 0 && settings.gambitName ? ' · opening: ' + settings.gambitName : ''));
         const ad = autoDelayModel();
@@ -4750,7 +4763,7 @@
     }
 
     const featureInfoLines = () => [settings.siteAdapters && S.adapterLine, settings.tablebase && S.tbLine, settings.danger && S.dangerLine, settings.openingReplies && S.openLine,
-        settings.oppProfile && S.oppLine, settings.premoveHint && S.premoveLine].filter(Boolean);
+        settings.oppProfile && S.oppLine].filter(Boolean);
     const refreshInfo = () => { try { panel.setInfoLines(featureInfoLines()); } catch (e) { /* no panel yet */ } };
     function updateOppProfile() {
         if (!settings.oppProfile) { S.oppLine = ''; S.oppStyle = ''; return; }
@@ -4812,7 +4825,7 @@
             }
         } catch (e) { /* no sound is possible on this page */ }
     }
-    // ---------------------------------------------------------------- what the engine said about every position (for the opponent profile and the prediction)
+    // ---------------------------------------------------------------- what the engine said about every position (for the opponent profile)
     function storeEval(key, lines, depth, src) {
         if (!lines || !lines.length) return S.evals.get(key) || null;
         const l0 = lines[0], l1 = lines[1];
@@ -4891,7 +4904,6 @@
         S.resultSig = sig || '';
         S.job++;
         stopAll();
-        S.pre = null;
         overlay.clear();
         blocker.clear();
         const w = resultWords(r);
@@ -5077,14 +5089,9 @@
         S.autoNote = null;
         const key = keyOf(rd.board, obs.turn);
         const sig = rd.board.join('');
-        const hit = S.pre && S.pre.key === key ? S.pre : null;                    // the opponent played what I expected: my answer is (nearly) ready
-        if (!hit) {
-            if (S.pre) S.pre.dead = true;
-            S.pre = null;
-            stopAll();
-        }
+        stopAll();
         S.thinking = true;
-        S.thinkMsg = hit ? 'Prediction was right: my answer is ready…' : 'Thinking…';
+        S.thinkMsg = 'Thinking…';
         panel.setStatus(S.thinkMsg);
         const elapsed = S.posAt ? Math.max(0, Date.now() - S.posAt) : 0;
         if (settings.smartClock && settings.automove) freshClocks();
@@ -5097,8 +5104,7 @@
             S.thinkMsg = 'Thinking… depth ' + i.depth + (i.nodes ? ' · ' + fmtNum(i.nodes) + ' nodes' : '') + (i.ms ? ' · ' + (i.ms / 1000).toFixed(1) + ' s' : '');
             panel.setStatus(S.thinkMsg);
         }, {autoGuard});
-        const got = hit ? hit.promise.then((r) => r || decide(ctx)) : decide(ctx);
-        got.then((res) => {
+        decide(ctx).then((res) => {
             if (my !== S.job || S.closed) return;
             if (res.gameOver) {
                 mateResult(obs.turn, res.gameOver, rd);
@@ -5111,7 +5117,6 @@
                 say('The engine answered with a move that does not fit the board (' + res.move + '). The page may have changed; trying again on the next move.', null, true);
                 return;
             }
-            if (hit) S.pre = null;
             if (res.lines) storeEval(key, res.lines, res.info && res.info.depth, res.info && res.info.kind);
             classifyLatest();
             const cur = S.lastRd;
@@ -5134,7 +5139,7 @@
             }
             S.expectBoard = applyUci(ctx.board, res.move);
             S.expectAcc = res.accuracy;
-            S.engineLine = engineText(res.info) + (hit ? ' (prepared while the opponent was thinking)' : '');
+            S.engineLine = engineText(res.info);
             const evalLine = evalText(res.cp, res.mate, obs.turn);
             const lineLine = settings.lineShown && res.pv && res.pv.length > 1 ? 'Line: ' + lineText(ctx.board, res.pv, 6) : '';
             say([res.note, evalLine, S.engineLine ? 'Engine: ' + S.engineLine : (res.engine ? 'Engine: ' + res.engine : ''), lineLine].filter(Boolean).join('\n') + (S.guessed ? '\n(Whose turn it is was guessed.)' : ''), describeMove(ctx.board, mv),
@@ -5151,36 +5156,13 @@
         });
     }
 
-    /** Premove hint: search our best answer to the opponent's top 2 moves; if it is the same move, show the hint. */
-    async function premoveHintFor(my, rd, obs, lines) {
-        try {
-            const next = other(obs.turn);
-            const top2 = lines.filter((l) => l && l.move).slice(0, 2);
-            if (top2.length < 2) return;
-            const answers = [];
-            const pf0 = tracker.predictFen(rd.board, top2[0].move, next);
-            const bFirst = pf0.board;
-            for (const l of top2) {
-                const pf = tracker.predictFen(rd.board, l.move, next);
-                try {
-                    const rr = await runEngines(['sf', 'pat'], {fen: pf.fen, movetime: 220, multipv: 1, cancelled: () => my !== S.job}, []);
-                    answers.push(rr.res.best);
-                } catch (e) { answers.push(null); }
-            }
-            if (my !== S.job || S.closed) return;
-            if (sameBestReply(answers)) {
-                const ansText = shortMove(bFirst, answers[0]) || answers[0];
-                S.premoveLine = premoveHintText(topReplies(rd.board, top2, 2), ansText);
-            } else S.premoveLine = '';
-            refreshInfo();
-        } catch (e) { /* no hint */ }
-    }
-
-    // ---------------------------------------------------------------- the opponent's turn: rate my last move, predict the reply, prepare my answer
+    // ---------------------------------------------------------------- the opponent's turn
+    // No search here by default: the position is analysed once, after the opponent has moved. Only the hidden features that show
+    // something during his turn (opening replies, opponent profile, eval bar), when switched on, ask for one short search.
     async function watch(rd, obs) {
         const my = S.job;
         const key = keyOf(rd.board, obs.turn);
-        if (!settings.enabled || S.guessed || lowClock(15) || !settings.predict) return;
+        if (!settings.enabled || S.guessed || lowClock(15) || !(settings.openingReplies || settings.oppProfile || settings.evalBar)) return;
         let ev = S.evals.get(key);
         let rLines = null;
         if (!ev || ev.over || ev.depth < 10) {
@@ -5204,30 +5186,8 @@
         } else S.openLine = '';
         updateOppProfile();
         refreshInfo();
-        if (settings.premoveHint && rLines && rLines.length >= 2 && ev && ev.best) premoveHintFor(my, rd, obs, rLines);
-        if (!settings.predict || !ev || !ev.best || my !== S.job) return;
-        const predMove = parseUci(ev.best);
-        if (!predMove) return;
-        const next = other(obs.turn);
-        const pf = tracker.predictFen(rd.board, ev.best, next);
-        const pkey = keyOf(pf.board, next);
-        if (S.pre && S.pre.key === pkey) return;
-        if (S.pre) S.pre.dead = true;
-        const pre = {key: pkey, move: ev.best, dead: false, res: null, text: describeMove(rd.board, predMove)};
-        S.pre = pre;
-        const pctx = makeCtx(pf.fen, pf.board, next, () => pre.dead, null);
-        pre.promise = decide(pctx).then((res) => {
-            if (res && res.lines && !pre.dead) storeEval(pkey, res.lines, res.info && res.info.depth, res.info && res.info.kind);
-            pre.res = res;
-            if (S.pre === pre && my === S.job) updateDebug();
-            return res;
-        }).catch(() => null);
-        if (my === S.job) say(S.lastText || '', S.lastMove);
-        S.predLine = 'Prediction: the opponent probably plays ' + pre.text.replace(/^Move the /, '') + '. My answer is being prepared in advance.';
-        if (my === S.job) panel.setStatus(waitText(obs), null, false);
     }
-    const waitText = (obs) => 'Waiting for the opponent…\nYou play ' + sideName(S.mine) + ', it is ' + sideName(obs.turn) + "'s turn." + (obs.turnGuessed ? '\n(Whose turn it is was guessed. If that is wrong, set "My piece".)' : '') +
-        (S.predLine && S.pre ? '\n' + S.predLine : '') + autoNoteText();
+    const waitText = (obs) => 'Waiting for the opponent…\nYou play ' + sideName(S.mine) + ', it is ' + sideName(obs.turn) + "'s turn." + (obs.turnGuessed ? '\n(Whose turn it is was guessed. If that is wrong, set "My piece".)' : '') + autoNoteText();
 
     async function onPosition(rd, fresh) {
         overlay.clear();
@@ -5258,6 +5218,7 @@
             return;
         }
         S.variantAsked = null;
+        if (window.__chApp) window.__chApp.turn(obs.turn === S.mine, sameBoard(rd.board, START_BOARD));
         panel.clearAsk();                                                // a "this looks like a variant" question from an earlier page goes away
         if (fresh && S.turn && S.turn !== obs.turn) {
             if (S.turn === other(S.mine) && obs.turn === S.mine) S.oppTimes.push(Math.max(0, Math.min(600, (Date.now() - (S.turnAt || Date.now())) / 1000)));
@@ -5266,7 +5227,7 @@
         S.turn = obs.turn;
         S.guessed = obs.turnGuessed;
         S.curFen = obs.fen;
-        S.tbLine = ''; S.dangerLine = ''; S.premoveLine = ''; S.openLine = '';
+        S.tbLine = ''; S.dangerLine = ''; S.openLine = '';
         overlay.setDanger(null);
         try {
             const opName = settings.opening ? gambits.openingName(rd.board, obs.turn) : '';
@@ -5304,7 +5265,6 @@
                 seen.clear();
                 S.expectBoard = null;
                 S.result = null;
-                S.pre = null;
                 S.soundKey = '';
             }
             if (settings.sound && obs.turn === S.mine && !obs.turnGuessed && S.soundKey !== key) {
@@ -5333,7 +5293,6 @@
         }
         if (!settings.both && obs.turn !== S.mine) {
             blocker.clear();
-            if (S.pre && S.pre.dead) S.pre = null;
             say(waitText(obs));
             watch(rd, obs);
             return;
@@ -5355,7 +5314,7 @@
         let delayMs = S.everFound ? pollFast() : Math.min(8000, 1500 + S.polls * 400);
         try {
             siteArrows.set(settings.hideArrows && S.everFound);
-            if (document.hidden) {
+            if (document.hidden && !window.__chApp) {
                 delayMs = 1000;
             } else {
                 const rd = readBoard();
@@ -5418,8 +5377,6 @@
     panel.onChange = () => {                                         // a setting changed: look at the position again with the new setting
         S.actedSig = '';
         S.forceAgain = true;
-        if (S.pre) S.pre.dead = true;
-        S.pre = null;
         blocker.clear();
         siteArrows.set(settings.hideArrows && S.everFound);
         if (!settings.enabled) overlay.clear();
@@ -5452,7 +5409,11 @@
         if (window.__chessHelperDebug && typeof window.__chessHelperDebug === 'object') { window.__chessHelperDebug.readBoard = readBoard; window.__chessHelperDebug.automove = automove; window.__chessHelperDebug.state = S; window.__chessHelperDebug.decide = decide; window.__chessHelperDebug.makeCtx = makeCtx; window.__chessHelperDebug.seen = seen; }      // for the tests
     } catch (e) { /* not available */ }
 
-    if (window.top !== window.self) {                                // inside a frame: only act when this frame holds a chess board
+    if (window.__chApp) {
+        panel.mount();
+        panel.setStatus(window.__chApp.hint);
+        setTimeout(tick, 300);
+    } else if (window.top !== window.self) {                         // inside a frame: only act when this frame holds a chess board
         setTimeout(tick, 2500);
     } else {
         setTimeout(tick, 1200);

@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperChess</title>
+<style>
+body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#ff7a00}
+#app{display:flex;flex-wrap:wrap;gap:4px;padding:4px;width:296px}
+#app button{flex:1;background:#000;color:#ff7a00;border:1px solid #ff7a00;border-radius:8px;padding:7px 4px}
+#msg{width:100%;font-size:11px;color:#bbb}
+</style></head><body>
+<div id="app"><button data-c="frame">Board area</button><button data-c="learn">Learn</button><button data-c="flip">Flip</button><div id="msg"></div></div>
+<script>
+// The floating window of the APK and the EXE: the userscript itself, fed by the app's screen reader. window.__chApp is all it needs.
+(function () {
+    const android = window.ChessApp || null;                              // the APK's Java bridge; the EXE serves this page from 127.0.0.1
+    const token = new URLSearchParams(location.search).get('t') || '';
+    let st = {board: null, flip: false, x: 0, y: 0, size: 0, msg: '', texts: []};
+    const send = (name, arg) => {
+        if (android) android.cmd(name, String(arg === undefined ? '' : arg));
+        else fetch('/api/cmd?c=' + name + '&a=' + encodeURIComponent(arg === undefined ? '' : arg), {method: 'POST', headers: {'X-SC-Token': token}}).catch(() => {});
+    };
+    const apply = (next) => { st = next; document.getElementById('msg').textContent = st.msg || ''; };
+    async function poll() {
+        try {
+            apply(JSON.parse(android ? android.state() : await (await fetch('/api/state', {headers: {'X-SC-Token': token}})).text()));
+        } catch (e) { apply(Object.assign({}, st, {board: null, msg: 'SuperChess is not running.'})); }
+        setTimeout(poll, 150);
+    }
+    // screen index 0..63 (top left first) <-> board index (a8 = 0): the same number, turned around when Black is at the bottom
+    const turned = (i) => (st.flip ? 63 - i : i);
+    let lastMarks = '', lastBlock = '';
+    window.__chApp = {
+        hint: 'Show your chess game. Tap "Board area", fit the frame on the board, set the starting position and tap "Learn".',
+        read() {
+            if (!st.board || st.board.length !== 64) return null;
+            // the app already sends the board in the userscript order: a8 first, "." = empty
+            const flip = !!st.flip;
+            const rect = {left: -9999, top: -9999, width: 400, height: 400, right: -9599, bottom: -9599};
+            const el = window.__chApp.el || (window.__chApp.el = {isConnected: true, classList: {contains: () => false}, getBoundingClientRect: () => rect, scrollIntoView() {}, contains: () => false, querySelector: () => null, querySelectorAll: () => []});
+            return {board: st.board.split(''), last: [], bottom: flip ? 'b' : 'w', flipped: flip, el, rect, kind: 'app', adapter: 'screen'};
+        },
+        /** Numbers that the app shows next to the board (clocks, ratings), when its texts can be read. */
+        pair(pick) {
+            let bottom = null, top = null, bd = 1e9, td = 1e9;
+            const mid = st.y + st.size / 2;
+            for (const [text, x, y] of st.texts || []) {
+                const v = pick(text);
+                if (v === null || x < st.x - 40 || x > st.x + st.size + 40) continue;
+                const d = y >= mid ? y - (st.y + st.size) : st.y - y;
+                if (d < 0 || d > st.size / 3) continue;
+                if (y >= mid) { if (d < bd) { bd = d; bottom = v; } } else if (d < td) { td = d; top = v; }
+            }
+            return {bottom, top};
+        },
+        move(from, to, promo) { send('move', turned(from) + ',' + turned(to) + ',' + (promo || '')); },
+        marks(moves) {
+            const a = moves.map((m) => turned(m.from) + ':' + turned(m.to) + ':' + m.kind).join(';');
+            if (a !== lastMarks) { lastMarks = a; send('marks', a); }
+        },
+        block(allow) {
+            const a = (allow || []).map(turned).join(',');
+            if (a !== lastBlock) { lastBlock = a; send('block', a); }
+        },
+        turn() {},
+        close() { send('close'); },
+        maxHeight: () => (android ? android.maxHeight() : 640)
+    };
+    for (const b of document.querySelectorAll('#app button')) b.addEventListener('click', () => send(b.dataset.c));
+
+    if (android) {
+        new ResizeObserver(() => send('size', document.body.scrollHeight)).observe(document.body);
+        // typing in the delay box needs the window to take the keyboard
+        document.addEventListener('focusin', (e) => { if (e.composedPath()[0].tagName === 'INPUT') send('focus', 1); });
+        document.addEventListener('focusout', () => send('focus', 0));
+    } else {
+        // the engines come from the app itself instead of a download
+        window.GM_xmlhttpRequest = (o) => {
+            const name = o.url.split('/').pop();
+            fetch('/engines/' + name).then(async (r) => o.onload({status: r.status, response: o.responseType === 'arraybuffer' ? await r.arrayBuffer() : await r.text()}), () => o.onerror());
+        };
+        const bar = document.getElementById('app');
+        const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', fn); bar.insertBefore(b, document.getElementById('msg')); return b; };
+        add('Website mode', () => send('website'));
+        if (window.documentPictureInPicture) {
+            add('Keep on top', async () => {
+                const w = await window.documentPictureInPicture.requestWindow({width: 320, height: 660});
+                const style = w.document.createElement('style');
+                style.textContent = document.querySelector('style').textContent;
+                w.document.head.appendChild(style);
+                const moved = Array.from(document.body.children).filter((e) => e.tagName !== 'SCRIPT');
+                for (const e of moved) w.document.body.appendChild(e);
+                w.addEventListener('pagehide', () => { for (const e of moved) document.body.appendChild(e); });
+            });
+        }
+        const s = document.createElement('script');
+        s.src = '/chess-helper.user.js';
+        addEventListener('load', () => document.body.appendChild(s));
+    }
+    poll();
+})();
+</script>
+</body></html>

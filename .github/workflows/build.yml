@@ -230,6 +230,10 @@ jobs:
           [ -f app-start/index.html ] || echo "::error::app-start/index.html missing; workspace: $(ls | tr '\n' ' ')"
           mkdir -p desk-pack/src/com/chesshelper/desktop
           cp -f app-start/index.html desk-pack/src/com/chesshelper/desktop/index.html || echo "::error::cp failed; desk-pack: $(find desk-pack -maxdepth 5 -type d | tr '\n' ' ')"
+          cp -f "$PROJ/app/src/main/java/com/chesshelper/overlay/BoardVision.java" desk-pack/src/com/chesshelper/overlay/
+          W=desk-pack/src/com/chesshelper/desktop/web
+          mkdir -p "$W"
+          cp -f app-start/float.html userscript/chess-helper.user.js userscript/engines/stockfish-19-lite-single.js userscript/engines/stockfish-19-lite-single.wasm userscript/engines/patricia-5.1.wasm "$W/"
           find desk-pack/src -name '*.java' | head -30
           ls -la desk-pack/engines
 
@@ -249,6 +253,7 @@ jobs:
           ls -la "$A"
           mkdir -p "$GITHUB_WORKSPACE/${{ steps.proj.outputs.dir }}/app/src/main/assets/start"
           cp -f app-start/index.html "$GITHUB_WORKSPACE/${{ steps.proj.outputs.dir }}/app/src/main/assets/start/index.html"
+          cp -f app-start/float.html "$GITHUB_WORKSPACE/${{ steps.proj.outputs.dir }}/app/src/main/assets/start/float.html"
 
       - name: Accept Android SDK licences
         shell: bash
@@ -333,7 +338,7 @@ jobs:
             **iPhone / iPad:** `SuperChess.ipa` (unsigned: sign it yourself, guide: https://github.com/hhhhhahajnzannzj/chess-helper/blob/main/docs/IOS-GUIDE.md). It has the Website mode and an update button only.
             **Userscript 2.9.2** (Tampermonkey / Violentmonkey / Userscripts on iOS): https://raw.githubusercontent.com/hhhhhahajnzannzj/chess-helper/main/userscript/chess-helper.user.js  or the file `SuperChess-userscript.txt` (copy it into a new script).
 
-            New in this build: a start page (the same HTML in the APK, the IPA and the EXE), and in the Android app the Floating Window is now the userscript itself in a floating window (the tap-the-moves board is gone). Earlier: Auto move works while the helper window covers the board; the X button works in app browsers; Avoid draws no longer repeats a position when it can play on; Smart Clock shortens the Auto move delay as your clock runs down (with 0.5 s: under 15 s 0.2 s, under 10 s 0.1 s, 5 s or less 0.02 s); Human-Like aims at 70-80 % accuracy without blunders; Brilliant Mode; the userscript updates its engines itself and keeps them for good; new orange and black look and icon. Removed from the apps: the in-app board, AI helper, Local Model, Copy diagnostics, the tutorial.
+            The floating window of the Android app and the Windows app is the userscript itself, reading the board from the screen. A position is analysed once, after the opponent moves (premove hint and prediction removed).
 
             Engines: the official Stockfish 19 and Patricia 5.1 (MIT). A practice helper, not a promise of a win. Engine help against people is cheating and chess sites close accounts for it: use it for bots, practice and analysis.
           files: |
@@ -362,7 +367,7 @@ jobs:
           mkdir -p classes input
           javac -encoding UTF-8 -d classes $(find pack/src -name '*.java')
           # pictures of the app (logo, tutorial) go into the jar too
-          (cd pack/src && find com -type f \( -name '*.png' -o -name '*.ico' -o -name '*.html' \) -exec cp --parents {} ../../classes/ \;)
+          (cd pack/src && find com -type f \( -name '*.png' -o -name '*.ico' -o -name '*.html' -o -name '*.js' -o -name '*.wasm' \) -exec cp --parents {} ../../classes/ \;)
           printf 'Main-Class: com.chesshelper.desktop.DesktopApp\n' > manifest.txt
           jar cfm input/chesshelper.jar manifest.txt -C classes .
           mkdir -p input/engines
