@@ -22,7 +22,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
         try {
             apply(JSON.parse(android ? android.state() : await (await fetch('/api/state', {headers: {'X-SC-Token': token}})).text()));
         } catch (e) { apply(Object.assign({}, st, {board: null, msg: 'SuperChess is not running.'})); }
-        setTimeout(poll, 150);
+        setTimeout(poll, 100);
     }
     // screen index 0..63 (top left first) <-> board index (a8 = 0): the same number, turned around when Black is at the bottom
     const turned = (i) => (st.flip ? 63 - i : i);
@@ -35,7 +35,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
             const flip = !!st.flip;
             const rect = {left: -9999, top: -9999, width: 400, height: 400, right: -9599, bottom: -9599};
             const el = window.__chApp.el || (window.__chApp.el = {isConnected: true, classList: {contains: () => false}, getBoundingClientRect: () => rect, scrollIntoView() {}, contains: () => false, querySelector: () => null, querySelectorAll: () => []});
-            return {board: st.board.split(''), last: [], bottom: flip ? 'b' : 'w', flipped: flip, el, rect, kind: 'app', adapter: 'screen'};
+            return {board: st.board.split(''), last: st.last || [], bottom: flip ? 'b' : 'w', flipped: flip, el, rect, kind: 'app', adapter: 'screen'};
         },
         /** Numbers that the app shows next to the board (clocks, ratings), when its texts can be read. */
         pair(pick) {
@@ -52,7 +52,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
         },
         move(from, to, promo) { send('move', turned(from) + ',' + turned(to) + ',' + (promo || '')); },
         marks(moves) {
-            const a = moves.map((m) => turned(m.from) + ':' + turned(m.to) + ':' + m.kind).join(';');
+            const a = moves.map((m) => turned(m.from) + ':' + turned(m.to) + ':' + m.kind + ':' + String(m.label || '').replace(/[;:]/g, '')).join(';');
             if (a !== lastMarks) { lastMarks = a; send('marks', a); }
         },
         block(allow) {
@@ -64,7 +64,8 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
         maxHeight: () => (android ? android.maxHeight() : 640)
     };
     if (android) {
-        new ResizeObserver(() => send('size', document.body.scrollHeight)).observe(document.body);
+        let height = 0;                                                  // moving the window is slow: only for a real change
+        new ResizeObserver(() => { const h = document.body.scrollHeight; if (Math.abs(h - height) > 6) { height = h; send('size', h); } }).observe(document.body);
         // typing in the delay box needs the window to take the keyboard
         document.addEventListener('focusin', (e) => { if (e.composedPath()[0].tagName === 'INPUT') send('focus', 1); });
         document.addEventListener('focusout', () => send('focus', 0));

@@ -365,10 +365,12 @@ jobs:
         run: |
           set -e
           mkdir -p classes input
-          javac -encoding UTF-8 -d classes $(find pack/src -name '*.java')
+          # JNA (one jar) lets clicks go through the PC app's arrows
+          curl -fL --retry 3 -o input/jna.jar https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.14.0/jna-5.14.0.jar
+          javac -encoding UTF-8 -cp input/jna.jar -d classes $(find pack/src -name '*.java')
           # pictures of the app (logo, tutorial) go into the jar too
           (cd pack/src && find com -type f \( -name '*.png' -o -name '*.ico' -o -name '*.html' -o -name '*.js' -o -name '*.wasm' \) -exec cp --parents {} ../../classes/ \;)
-          printf 'Main-Class: com.chesshelper.desktop.DesktopApp\n' > manifest.txt
+          printf 'Main-Class: com.chesshelper.desktop.DesktopApp\nClass-Path: jna.jar\n' > manifest.txt
           jar cfm input/chesshelper.jar manifest.txt -C classes .
           mkdir -p input/engines
           cp pack/engines/* input/engines/ 2>/dev/null || echo "no Windows Stockfish: the app will use its built-in engine"
