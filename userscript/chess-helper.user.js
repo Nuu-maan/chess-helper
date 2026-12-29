@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Super Chess - best move on any chess website (no AI)
 // @namespace    https://github.com/hhhhhahajnzannzj/chess-helper
-// @version      2.10.0
+// @version      2.11.0
 // @description  Reads the board of the page (any chess website), finds the move with Stockfish 19 or Patricia 5.1 (Aggressive) in your browser and draws the boxes and the arrow on the board. Traps and gambits, Human-Like (elo adapts to a higher-rated opponent), block other squares, Auto move on any page with a free-text delay box (Human, 1s, 0.5s: Human plays with natural varying timing, faster on easy moves and bullet pace on a low clock; a number of seconds is exact), Turn sound, opening name, PC / Mobile layout, Smart Clock (risk), Danger check, Safe-Move mode, opening + top replies. The engine search was upgraded (stronger narrow MultiPV search, deeper check of close moves, wider Best/Mid/Worst pass, more hash and think time). The helper window opens by itself.
 // @author       Super Chess
 // @license      GPL-3.0-or-later
@@ -468,11 +468,14 @@
         reset() {
             this.sum = 0;
             this.n = 0;
+            this.blunders = 0;
+            this.blunderTarget = 0.27 + Math.random() * 0.08;                        // SuperHuman-like: this game's share of blunders
             this.last = 100;
             this.target = ACC.LOW + 2 + Math.random() * 6;                            // every game has its own form (71..77 % aimed; what is reached is a little higher), so it does not always end at the same number
         }
 
-        add(a) {
+        add(a, blunder) {
+            if (blunder) this.blunders++;
             this.sum += a;
             this.last = a;
             this.n++;
@@ -592,6 +595,134 @@
         return {index: pick, accuracy: acc[pick]};
     }
 
+
+    // ====================================================================== SuperHuman-like, Brilliant and Tricky (pure parts, tested with Node)
+    // A blunder is what the game review calls one: the move loses 20 or more points of win chance.
+    const SUPER = {BLUNDER: 20, MAX_LOSS: 55, RATE_LOW: 0.2, RATE_HIGH: 0.45, ACC_AIM: 75};
+
+    /**
+     * SuperHuman-like: 20-45 % of the moves are blunders, the average move accuracy stays 70-80 %.
+     * @returns {index, accuracy, blunder}
+     */
+    function superHumanPick(board, cands, meter, rnd) {
+        const sc = cands.map(lineScore);
+        if (cands.length <= 1 || sc[0] >= MATE_SCORE - 1) return {index: 0, accuracy: 100, blunder: false};        // a mate in one is played
+        const best = winPct(sc[0]);
+        const loss = sc.map((x) => Math.max(0, best - winPct(x)));
+        const acc = loss.map(moveAccuracy);
+        const safe = [], bad = [];
+        for (let i = 0; i < cands.length; i++) {
+            if (i > 0 && sc[i] <= -MATE_SCORE + 200) continue;                                // never a move that gets mated by force
+            if (loss[i] < SUPER.BLUNDER) safe.push(i);
+            else if (loss[i] <= SUPER.MAX_LOSS) bad.push(i);
+        }
+        const n = meter.n + 1, target = meter.blunderTarget;
+        let chance = target + 0.35 * (target * meter.n - meter.blunders) + (meter.n ? 0.03 * (meter.mean() - SUPER.ACC_AIM) : 0);
+        if (meter.n >= 3 && (meter.blunders + 1) / n > SUPER.RATE_HIGH) chance = 0;
+        else if (meter.n >= 5 && meter.blunders / n < SUPER.RATE_LOW) chance = 1;
+        const blunder = bad.length > 0 && rnd() < chance;
+        const pool = blunder ? bad : safe;
+        // the accuracy this move should have so that the game's average lands on the aim
+        let want = SUPER.ACC_AIM * n - (meter.n ? meter.mean() * meter.n : 0);
+        if (!blunder) want = Math.max(want, 62);
+        want = Math.max(35, Math.min(99, want));
+        // a blunder that still leaves a game (win chance 20+) is preferred: a lost position has nothing left to blunder
+        const w = pool.map((i) => naturalness(board, cands[i].move) * Math.exp(-Math.abs(acc[i] - want) / 6) * (blunder && best - loss[i] < 20 ? 0.1 : 1));
+        let x = rnd() * w.reduce((a, b) => a + b, 0), pick = pool[pool.length - 1];
+        for (let k = 0; k < pool.length; k++) {
+            x -= w[k];
+            if (x <= 0) { pick = pool[k]; break; }
+        }
+        return {index: pick, accuracy: acc[pick], blunder};
+    }
+
+    const VALUE = {p: 1, n: 3, b: 3, r: 5, q: 9, k: 100};
+
+    /** What the side `color` can win by capturing on `sq` (static exchange, cheapest attacker first, king safety respected). */
+    function exchangeGain(board, sq, color) {
+        const victim = board[sq];
+        if (victim === '.' || colorOf(victim) === color) return 0;
+        let from = -1;
+        for (const i of attackersOf(board, sq, color)) {
+            const b = board.slice();
+            b[sq] = b[i];
+            b[i] = '.';
+            if (kingAttacked(b, color)) continue;                                             // pinned, or the king would step into check
+            if (from < 0 || VALUE[board[i].toLowerCase()] < VALUE[board[from].toLowerCase()]) from = i;
+        }
+        if (from < 0) return 0;
+        const b = board.slice();
+        b[sq] = b[from];
+        b[from] = '.';
+        return Math.max(0, VALUE[victim.toLowerCase()] - exchangeGain(b, sq, other(color)));
+    }
+
+    /** The opponent's most winning capture on this board: {gain, sq}. */
+    function bestGrab(board, color) {
+        let gain = 0, sq = -1;
+        for (let i = 0; i < 64; i++) {
+            if (board[i] === '.' || colorOf(board[i]) === color) continue;
+            const g = exchangeGain(board, i, color);
+            if (g > gain) { gain = g; sq = i; }
+        }
+        return {gain, sq};
+    }
+
+    /** How many points of material the move offers: what the opponent can then win, minus what the move itself captured. */
+    function sacrificeOf(board, uci, turn) {
+        const mv = parseUci(uci);
+        if (!mv || board[mv.from] === '.') return 0;
+        const took = board[mv.to] === '.' ? 0 : VALUE[board[mv.to].toLowerCase()];
+        return bestGrab(applyUci(board, uci), other(turn)).gain - took;
+    }
+
+    /** The capture a person would reach for, as a move of `color`: the biggest static win, cheapest piece. '' when there is none. */
+    function grabMove(board, color) {
+        const g = bestGrab(board, color);
+        if (g.sq < 0) return '';
+        const from = attackersOf(board, g.sq, color).filter((i) => {
+            const b = board.slice();
+            b[g.sq] = b[i];
+            b[i] = '.';
+            return !kingAttacked(b, color);
+        }).sort((a, b) => VALUE[board[a].toLowerCase()] - VALUE[board[b].toLowerCase()])[0];
+        if (from === undefined) return '';
+        const promo = board[from].toLowerCase() === 'p' && (rankOf(g.sq) === 0 || rankOf(g.sq) === 7) ? 'q' : '';
+        return sqName(from) + sqName(g.sq) + promo;
+    }
+
+    /** The FEN after `uci`: the other side to move, castling rights and the en-passant square brought up to date. */
+    function childFen(fen, board, uci) {
+        const part = fen.split(' '), turn = part[1], mv = parseUci(uci);
+        const after = applyUci(board, uci);
+        const need = {K: [60, 'K', 63, 'R'], Q: [60, 'K', 56, 'R'], k: [4, 'k', 7, 'r'], q: [4, 'k', 0, 'r']};
+        const rights = ['K', 'Q', 'k', 'q'].filter((c) => (part[2] || '').indexOf(c) >= 0 && after[need[c][0]] === need[c][1] && after[need[c][2]] === need[c][3]).join('');
+        let ep = '-';
+        const pc = after[mv.to];
+        if ((pc === 'P' || pc === 'p') && Math.abs(rankOf(mv.from) - rankOf(mv.to)) === 2) ep = sqName(idx(fileOf(mv.from), (rankOf(mv.from) + rankOf(mv.to)) / 2));
+        return {fen: boardToFen(after, other(turn), rights, ep), board: after};
+    }
+
+    /** What the opponent did against earlier tricks: how often he took the bait, per kind of bait. */
+    function trickOdds(stats, kind) {
+        const prior = kind === 'grab' ? [2, 5] : [1, 3];                                      // before anything is seen: 40 % grabs, 33 % first-glance move
+        const s = (stats && stats[kind]) || [0, 0];
+        return (s[0] + prior[0]) / (s[1] + prior[1]);
+    }
+
+    /** Records the opponent's reply to a trick. Returns the new statistics; positions where the bait was refused are remembered. */
+    function learnTrick(stats, trick, reply) {
+        const out = {grab: [0, 0], glance: [0, 0], refused: []};
+        Object.assign(out, stats || {});
+        let took = false;
+        for (const b of trick.baits) {
+            const s = out[b.kind] || [0, 0];
+            out[b.kind] = [s[0] + (b.move === reply ? 1 : 0), s[1] + 1];
+            if (b.move === reply) took = true;
+        }
+        if (!took) out.refused = out.refused.filter((k) => k !== trick.key).concat(trick.key).slice(-200);
+        return out;
+    }
 
     // ====================================================================== 2.7 features: pure helpers (also tested with Node)
     // 1) 7-piece Lichess tablebase: exact result as "TB win in N / TB draw / TB loss in N"
@@ -805,33 +936,6 @@
         if (!b || secLeft === null || secLeft === undefined || !Number.isFinite(Number(secLeft)) || secLeft < 0) return b;
         const f = secLeft <= 5 ? 0.04 : secLeft < 10 ? 0.2 : secLeft < 15 ? 0.4 : 1;
         return f === 1 ? b : Math.max(10, Math.round(b * f));
-    }
-
-    /**
-     * Brilliant Mode: the engine's best line that is a real Brilliant move. The same test as the game review: the move gives up material
-     * (the mover is at least 2 pawns down after the opponent's answer in the engine's own line), costs at most 2 win-chance points against
-     * the best move, still leaves a 50 %+ position, and the position was not already won (under 90 %). Returns {move, line, gave} or null.
-     * @param lines [{move, cp, mate, pv}] best first (MultiPV)
-     */
-    function brilliantPick(board, turn, lines) {
-        if (!lines || lines.length < 2) return null;
-        const w0 = winPct(lineScore(lines[0]));
-        if (w0 >= 90 || w0 < 40) return null;                                                // already won, or too bad for a sacrifice
-        const opp = other(turn);
-        let best = null;
-        for (const l of lines) {
-            if (l.mate !== null && l.mate !== undefined) continue;
-            const w = winPct(lineScore(l));
-            if (w < 50 || w0 - w > 2) continue;
-            const pv = l.pv && l.pv.length >= 2 ? l.pv : null;
-            if (!pv) continue;
-            try {
-                const b2 = applyUci(applyUci(board, pv[0]), pv[1]);
-                const gave = (materialOf(board, turn) - materialOf(board, opp)) - (materialOf(b2, turn) - materialOf(b2, opp));
-                if (gave >= 2 && (!best || gave > best.gave || (gave === best.gave && w > best.w))) best = {move: l.move || pv[0], line: l, gave, w};
-            } catch (e) { /* a damaged line: skip it */ }
-        }
-        return best;
     }
 
     // 6b) Auto move delay: a free text box ("1s", "0.5s", "0.05s")
@@ -2452,7 +2556,7 @@
         gambit: 1, gambitName: '', hideArrows: true, deviceMode: 'auto',
         sound: false, opening: false,
         // hidden features: off by default and their buttons are not shown in the window
-        tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, evalBar: false,
+        tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, trickyMode: false, superHuman: false, trickStats: null, evalBar: false,
         siteAdapters: false, coachNotes: false,
         hideDebug: true, x: null, y: 60, collapsed: false, features: true, shown: {}
     };
@@ -3160,6 +3264,80 @@
         return Math.max(80, Math.min(base, Math.round(timeLeft * 1000 / 35)));
     }
 
+    /** The score, from the mover's view, of the position after `uci`; `line` is the opponent's first choice there. */
+    async function judge(ctx, rq, order, uci, search) {
+        const child = childFen(ctx.fen, ctx.board, uci);
+        try {
+            const r = await runEngines(order, rq(Object.assign({fen: child.fen, multipv: 1, onInfo: null}, search)), []);
+            return {score: -lineScore(r.res.lines[0]), reply: r.res.best, child};
+        } catch (e) {
+            if (!e || !e.gameOver) throw e;
+            return {score: kingAttacked(child.board, other(ctx.turn)) ? MATE_SCORE - 1 : 0, reply: '', child};       // mate, or stalemate
+        }
+    }
+
+    /** Brilliant Mode: looks for a sound sacrifice among ALL legal moves and checks each one by searching the position after it. */
+    async function findBrilliant(ctx, rq, T, trail) {
+        const wide = await runEngines(['sf', 'pat', 'cloud'], rq({fen: ctx.fen, movetime: Math.round(T * 0.2), multipv: 64}), trail);
+        const lines = wide.res.lines;
+        if (!lines.length || lines[0].mate > 0) return null;                                 // a forced mate is never passed over
+        const top = winPct(lineScore(lines[0]));
+        if (top < 40 || top >= 93) return null;
+        const sacs = lines.filter((l) => l.move && !(l.mate < 0) && winPct(lineScore(l)) >= top - 15)
+            .map((l) => ({line: l, gave: sacrificeOf(ctx.board, l.move, ctx.turn)})).filter((x) => x.gave >= 2).slice(0, 3);
+        if (!sacs.length) return null;
+        const search = {movetime: Math.max(30, Math.round(T * 0.14))};
+        const order = ['sf', 'pat', 'cloud'];
+        const ref = await judge(ctx, rq, order, lines[0].move, search);
+        const refWin = winPct(ref.score);
+        if (refWin >= 92) return null;                                                       // already won: nothing brilliant about giving material
+        for (const s of sacs) {
+            const j = s.line.move === lines[0].move ? ref : await judge(ctx, rq, order, s.line.move, search);
+            const w = winPct(j.score);
+            if (w >= 50 && refWin - w <= 3) return {move: s.line.move, gave: s.gave, win: w, score: j.score, engine: wide.engine};
+        }
+        return null;
+    }
+
+    /**
+     * Tricky Mode: among the sound moves, the one where the natural-looking reply (grabbing material, or what a first glance suggests)
+     * loses the most. Returns {move, note, score, trick, engine} or null.
+     */
+    async function findTrick(ctx, rq, T, trail) {
+        const wide = await runEngines(['sf', 'pat'], rq({fen: ctx.fen, movetime: Math.round(T * 0.25), multipv: 8}), trail);
+        const lines = wide.res.lines;
+        if (!lines.length || lines[0].mate > 0) return null;
+        const top = winPct(lineScore(lines[0]));
+        const sound = lines.filter((l) => l.move && !(l.mate < 0) && winPct(lineScore(l)) >= Math.max(30, top - 7)).slice(0, 5);
+        const each = Math.max(25, Math.round(T * 0.075));
+        const stats = ctx.opts.trickStats;
+        const key = ctx.fen.split(' ').slice(0, 2).join(' ');
+        let found = null;
+        for (const l of sound) {
+            const after = childFen(ctx.fen, ctx.board, l.move);
+            // the first glance is searched before the deep search, so the engine's memory of the deep one does not answer for it
+            const glance = await judge(ctx, rq, ['sf', 'pat'], l.move, {depth: 2});
+            const deep = await judge(ctx, rq, ['sf', 'pat'], l.move, {movetime: each});
+            const solid = winPct(deep.score);
+            if (solid < Math.max(30, top - 8)) continue;
+            const baits = [];
+            for (const [kind, reply] of [['grab', grabMove(after.board, other(ctx.turn))], ['glance', glance.reply]]) {
+                if (!reply || reply === deep.reply || baits.some((b) => b.move === reply)) continue;
+                const then = await judge({fen: after.fen, board: after.board, turn: other(ctx.turn)}, rq, ['sf', 'pat'], reply, {movetime: each});
+                const swing = winPct(-then.score) - solid;                                   // what the opponent's natural reply gives us
+                if (swing >= 8) baits.push({kind, move: reply, swing});
+            }
+            if (!baits.length) continue;
+            const refused = stats && stats.refused && stats.refused.indexOf(key + ' ' + l.move) >= 0;
+            const value = solid + Math.max(...baits.map((b) => trickOdds(stats, b.kind) * b.swing)) * (refused ? 0.3 : 1);
+            if (!found || value > found.value) found = {value, move: l.move, score: deep.score, baits, engine: wide.engine, after: after.board, key: key + ' ' + l.move};
+        }
+        if (!found || found.value < top + 1) return null;                                    // no trick worth more than simply the best move
+        const b = found.baits.slice().sort((x, y) => y.swing - x.swing)[0];
+        return {move: found.move, score: found.score, engine: found.engine, trick: {key: found.key, baits: found.baits, after: found.after},
+            note: 'Trick: if the opponent answers ' + shortMove(found.after, b.move) + ', you gain ' + Math.round(b.swing) + ' % win chance'};
+    }
+
     async function decideInner(ctx) {
         const o = ctx.opts, board = ctx.board;
         const low = o.timeLeft !== null && o.timeLeft !== undefined && o.timeLeft < 8;             // almost no time: the best move, as fast as possible
@@ -3177,19 +3355,45 @@
             const share = (o.aggressive && !o.human) ? 0.58 : 0.95;
             T = Math.max(50, Math.min(rawT, Math.floor(o.autoGuard * share)));
         }
-        const human = o.human && !low;
+        const superHuman = !!o.superHuman;
+        const human = o.human && !low && !superHuman;
         const elo = human ? o.elo : 0;
         const boxOn = !!o.three && !low;
+        const began = Date.now();
         // Smarter search: the best move comes from a narrow, deep MultiPV search; close calls get a deeper check of the top two
         // moves only; the Best / Mid / Worst boxes come from a separate, short wide (MultiPV 64) pass, so they never weaken the best move.
-        const mainMs = Math.max(20, Math.round(T * (human ? 0.6 : (boxOn ? 0.64 : 0.82))));
-        const checkMs = Math.max(20, Math.round(T * 0.18));
-        const boxMs = Math.max(20, Math.round(T * 0.18));
         const trail = [];
         const sink = {};                                                     // the lines and the numbers (depth, nodes...) of the main analysis
         const rq = (r) => Object.assign({cancelled: ctx.cancelled, onInfo: ctx.onInfo}, r);
         const done = (move, kind, note, line, extra) => Object.assign({move, kind, note, cp: line ? line.cp : null, mate: line ? line.mate : null, pv: line && line.pv ? line.pv : null, accuracy: null, trail,
             lines: sink.lines || null, boxLines: sink.boxLines || null, info: sink.info || null}, extra || {});
+
+        // ---- SuperHuman-like: it alone picks the move (no Brilliant, no trick, no book)
+        if (superHuman) {
+            const wide = await runEngines(o.aggressive ? ['pat', 'sf', 'cloud'] : ['sf', 'pat', 'cloud'], rq({fen: ctx.fen, movetime: T, multipv: 64}), trail, sink);
+            const lines = wide.res.lines;
+            const p = superHumanPick(board, lines.map(toCand), ctx.meter, rnd);
+            const l = lines[p.index] || lines[0];
+            return done(l.move, p.index === 0 ? 'best' : 'human', 'SuperHuman-like: ' + (p.blunder ? 'a blunder on purpose' : p.index === 0 ? 'the best move this time' : 'a human-looking move'),
+                l, {engine: wide.engine, accuracy: p.accuracy, blunder: p.blunder});
+        }
+
+        // ---- Brilliant Mode / Tricky Mode (one of the two): searched first, on whichever engine is chosen
+        if ((o.brilliant || o.tricky) && !low) {
+            try {
+                if (o.brilliant) {
+                    const b = await findBrilliant(ctx, rq, T, trail);
+                    if (b) return done(b.move, 'best', 'Brilliant move: it offers ' + b.gave + ' points of material and still holds', {cp: Math.abs(b.score) < MATE_SCORE - 100 ? Math.round(b.score) : null, mate: null}, {engine: b.engine});
+                } else {
+                    const t = await findTrick(ctx, rq, T, trail);
+                    if (t) return done(t.move, 'attack', t.note, {cp: Math.abs(t.score) < MATE_SCORE - 100 ? Math.round(t.score) : null, mate: null}, {engine: t.engine, trick: t.trick});
+                }
+            } catch (e) {
+                if (e && (e.gameOver || e.cancelled)) throw e;
+                trail.push((o.brilliant ? 'Brilliant' : 'Tricky') + ' search: ' + errText(e));
+            }
+            T = Math.max(50, T - (Date.now() - began));                                      // nothing special: the normal move with the time left
+        }
 
         // ---- Aggressive (Patricia 5.1): her attacking move, when Stockfish agrees it is safe; otherwise a healthy check; otherwise the best move
         if (o.aggressive && !human) {
@@ -3233,6 +3437,9 @@
         }
 
         // ---- the normal and the Human-Like paths start from the same list of candidate moves
+        const mainMs = Math.max(20, Math.round(T * (human ? 0.6 : (boxOn ? 0.64 : 0.82))));
+        const checkMs = Math.max(20, Math.round(T * 0.18));
+        const boxMs = Math.max(20, Math.round(T * 0.18));
         let bookMode = o.gambit;
         if (o.oppProfile && o.oppStyle) {                                               // opponent profile: traps vs solid moves
             if (o.oppStyle === 'traps') bookMode = 2;
@@ -3241,7 +3448,7 @@
         let bookCands = (bookMode && !low) ? gambits.candidates(board, ctx.turn, bookMode, o.gambitName) : [];
         // The main search asks for only a few lines (book candidates / Human-Like / alternative moves), never 64: that keeps
         // the search deep. The Best / Mid / Worst boxes come from a separate short wide pass below.
-        const multipv = Math.max(bookCands.length ? 12 : 0, human ? 8 : (low ? 1 : (o.avoidDraws ? 6 : 3)), o.brilliant && !low ? 10 : 0);
+        const multipv = Math.max(bookCands.length ? 12 : 0, human ? 8 : (low ? 1 : (o.avoidDraws ? 6 : 3)));
         let patMove = null;
         if (o.aggressive && !low) {                                                      // Aggressive + Human-Like: Patricia's attacking idea gets a bigger chance
             try {
@@ -3319,10 +3526,6 @@
         if ((o.fastMate || o.aggressive) && mateC) {
             return done(mateC.move, 'mate', 'Fast checkmate: forced mate in ' + mateC.mate + (mateC.mate === 1 ? ' move!' : ' moves!'), lines[cands.indexOf(mateC)], {engine: got.engine});
         }
-        if (o.brilliant && !low && !mateC) {                                              // Brilliant Mode: a real Brilliant move when the position has one
-            const bm = brilliantPick(board, ctx.turn, lines);
-            if (bm) return done(bm.move, 'best', 'Brilliant move: it gives up ' + bm.gave + ' pawn' + (bm.gave === 1 ? '' : 's') + ' of material and the engine still rates it the best', bm.line, {engine: got.engine});
-        }
         if (o.safeMode && !mateC) {                                                      // Safe-Move mode: when ahead, lowest risk, never a trick
             const sp = safePick(lines, bookCands);
             if (sp) return done(sp.move, 'best', sp.note, sp.line, {engine: got.engine});
@@ -3398,7 +3601,7 @@
         winPct, moveAccuracy, lossCap, safeLimits, thinkTime, blurOf, sigmaOf, humanPick, strengthPick, Meter, lineScore, ACC, MATE_SCORE,
         humanEloFor, effectiveElo, parseAutoDelay, autoDelayText, autoDelayModel, autoWaitMs, autoThinkBudget, detectDevice, detectSiteKind,
         pieceCount, boardFromFen, tablebaseText, tablebaseLookup, attacksSquare, attackersOf, pinnedToKing, dangerTags, safePick,
-        shortMove, topReplies, openingLineText, opponentProfile, smartClockMs, smartDelayMs, brilliantPick, evalBarModel, 
+        shortMove, topReplies, openingLineText, opponentProfile, smartClockMs, smartDelayMs, superHumanPick, exchangeGain, sacrificeOf, grabMove, childFen, trickOdds, learnTrick, evalBarModel, 
         runAdapters, SITE_ADAPTERS, readChessCom, readLichess, readGeneric, readBoard, coachNote, pvLineText, openingEco,
         gambits, gambitChoice, GAMBIT_DATA, classifyMove, REVIEW_CLASSES, REVIEW_LABELS, MOVE_COLORS, pieceFromText, makePatricia, UciEngine, decide, Engines, givesCheck, setSettings: (o) => Object.assign(settings, o), settings};
 
@@ -4313,7 +4516,7 @@
         ['line', 'Show best line'], ['gambit', 'Traps and gambits'], ['arrows', 'Hide the site arrows'],
         ['sound', 'Turn sound'], ['opening', 'Show opening'],
         ['danger', 'Danger check'], ['safemove', 'Safe-Move mode'], ['openingplus', 'Opening + opponent replies'],
-        ['smartclock', 'Smart Clock (risk)'], ['brilliant', 'Brilliant Mode'],
+        ['smartclock', 'Smart Clock (risk)'], ['superhuman', 'SuperHuman-like'], ['brilliant', 'Brilliant Mode'], ['tricky', 'Tricky Mode'],
         ['device', 'Device (PC / Mobile)'], ['howto', 'How to use']
     ];
     const HOW_TO = 'The window opens by itself when a chess board is on the page. Scroll this window if it is long.\n\n' +
@@ -4331,7 +4534,9 @@
         '• Safe-Move mode: when you are ahead it picks the lowest-risk move and never a trick or a gambit.\n' +
         '• Opening + opponent replies: shows the opening name and the opponent\'s top 2 replies.\n' +
         '• Smart Clock (risk): more time on critical moves, instant under 10 s, anti-flag mode in bullet. With Auto move ON it also shortens the Auto move delay as YOUR clock runs down, like a premove: under 15 s 40 % of the delay (0.5 s -> 0.2 s), under 10 s 20 %, 5 s or less 4 % (0.02 s). The clock is read from the page.\n' +
-        '• Brilliant Mode: when the position has a real Brilliant move (a sacrifice the engine still rates the best, in a position that is not already won), it plays it. The search takes the same time. No Brilliant move: the normal move.\n' +
+        '• SuperHuman-like: plays 20-45 % blunders (moves that lose 20+ win-chance points) and keeps the average move accuracy at 70-80 %. It will often lose. It turns Human-Like off, and Brilliant and Tricky are not used while it is on.\n' +
+        '• Brilliant Mode: looks through every legal move for a sacrifice that still holds, checks it by searching the position after it, and plays it. Works with both engines. No such move: the normal move.\n' +
+        '• Tricky Mode: picks a sound move where the natural reply (grabbing material, or the first-glance move) is a mistake, and learns which bait this opponent takes. No such move: the normal move. Turning it on turns Brilliant Mode off, and the other way round.\n' +
         '• Device: a PC or laptop gets the PC layout, a phone gets the mobile layout (bigger buttons, touch first).\n' +
         '• Think time: Instant, Fast, Normal, Deep. With little time on your clock it thinks faster by itself.\n' +
         '• Hide the site arrows: hides the green hint arrow of chess.com.\n' +
@@ -4432,9 +4637,14 @@
             const r1 = row(shown('mate') && btn('Fast Checkmate 100%', settings.fastMate, () => { save('fastMate', !settings.fastMate); changed(); }),
                 shown('draws') && btn('Avoid draws', settings.avoidDraws, () => { save('avoidDraws', !settings.avoidDraws); changed(); }));
             if (r1) f.appendChild(r1);
-            const r2 = row(shown('human') && btn('Human-Like', settings.human, () => { save('human', !settings.human); changed(); }),
+            const r2 = row(shown('human') && btn('Human-Like', settings.human, () => { save('human', !settings.human); if (settings.human) save('superHuman', false); changed(); }),
                 shown('hidedebug') && btn('Hide debug', settings.hideDebug, () => { save('hideDebug', !settings.hideDebug); changed(); }));
             if (r2) f.appendChild(r2);
+            if (shown('superhuman')) f.appendChild(btn('SuperHuman-like: ' + (settings.superHuman ? 'ON (blunders on purpose)' : 'OFF'), settings.superHuman, () => {
+                save('superHuman', !settings.superHuman);
+                if (settings.superHuman) save('human', false);
+                changed();
+            }));
             const sideName = {auto: 'Auto', w: 'White', b: 'Black'};
             const r3 = row(shown('think') && btn('Think time: ' + THINK_NAMES[settings.thinkLevel], false, () => { save('thinkLevel', (settings.thinkLevel + 1) % THINK_NAMES.length); changed(); }),
                 shown('side') && btn('My piece: ' + sideName[settings.side], false, () => { save('side', settings.side === 'auto' ? 'w' : settings.side === 'w' ? 'b' : 'auto'); changed(); }));
@@ -4491,7 +4701,16 @@
             if (t2) f.appendChild(t2);
             const t3 = row(shown('smartclock') && btn('Smart Clock (risk): ' + (settings.smartClock ? 'ON' : 'OFF'), settings.smartClock, () => { save('smartClock', !settings.smartClock); changed(); }));
             if (t3) f.appendChild(t3);
-            if (shown('brilliant')) f.appendChild(btn('Brilliant Mode: ' + (settings.brilliantMode ? 'ON' : 'OFF'), settings.brilliantMode, () => { save('brilliantMode', !settings.brilliantMode); changed(); }));
+            if (shown('brilliant')) f.appendChild(btn('Brilliant Mode: ' + (settings.brilliantMode ? 'ON' : 'OFF'), settings.brilliantMode, () => {
+                save('brilliantMode', !settings.brilliantMode);
+                if (settings.brilliantMode) save('trickyMode', false);
+                changed();
+            }));
+            if (shown('tricky')) f.appendChild(btn('Tricky Mode: ' + (settings.trickyMode ? 'ON' : 'OFF'), settings.trickyMode, () => {
+                save('trickyMode', !settings.trickyMode);
+                if (settings.trickyMode) save('brilliantMode', false);
+                changed();
+            }));
             if (shown('device')) {
                 const dv = settings.deviceMode === 'auto' ? 'Auto (' + deviceKind() + ' layout)' : settings.deviceMode === 'mobile' ? 'Mobile' : 'PC / laptop';
                 f.appendChild(btn('Device: ' + dv + ' (tap to change)', settings.deviceMode !== 'auto', () => {
@@ -4751,7 +4970,7 @@
         out.push('Rating read from the page: me ' + (S.rating.me || '?') + ', opponent ' + (S.rating.opp || '?') + ' → plays like ' + (pickRating() || 'the default') + adapt + (settings.rating !== 'auto' ? ' (set by hand)' : ''));
         out.push('Clock: me ' + (S.clocks.me === null ? '?' : S.clocks.me.toFixed(0) + ' s') + ', opponent ' + (S.clocks.opp === null ? '?' : S.clocks.opp.toFixed(0) + ' s') + (lowClock(30) ? ' (low: faster thinking)' : ''));
         out.push('Game: ' + S.game.moves.length + ' moves recorded · ' + (S.result ? 'RESULT: ' + resultWords(S.result).line : 'running'));
-        out.push('Accuracy of my moves so far: ' + (meter.n ? meter.mean().toFixed(1) + ' % over ' + meter.n + ' moves' : 'no move yet') + ' (Human-Like aims at ' + (meter.target ? meter.target.toFixed(0) : ACC.TARGET) + ' %, inside ' + ACC.LOW + '-' + ACC.HIGH + ' %)');
+        out.push('Accuracy of my moves so far: ' + (meter.n ? meter.mean().toFixed(1) + ' % over ' + meter.n + ' moves' + (settings.superHuman ? ', ' + meter.blunders + ' blunders' : '') : 'no move yet') + ' (Human-Like aims at ' + (meter.target ? meter.target.toFixed(0) : ACC.TARGET) + ' %, inside ' + ACC.LOW + '-' + ACC.HIGH + ' %)');
         const bs = gambits.stats();
         out.push('Book: ' + bs.lines + ' lines · ' + GAMBIT_NAMES[settings.gambit] + (settings.gambit > 0 && settings.gambitName ? ' · opening: ' + settings.gambitName : ''));
         const ad = autoDelayModel();
@@ -5038,7 +5257,7 @@
 
     // ---------------------------------------------------------------- my turn
     const makeCtx = (fen, board, turn, cancelled, onInfo, extraOpts) => {
-        const opts = {think: settings.thinkLevel, elo: pickRating(), human: settings.human, aggressive: settings.aggressive, fastMate: settings.fastMate, avoidDraws: settings.avoidDraws, gambit: settings.gambit, gambitName: settings.gambitName, three: settings.three, timeLeft: clockMe(), autoGuard: 0, safeMode: settings.safeMode, smartClock: settings.smartClock, brilliant: settings.brilliantMode, oppProfile: settings.oppProfile, oppStyle: S.oppStyle || ''};
+        const opts = {think: settings.thinkLevel, elo: pickRating(), human: settings.human, aggressive: settings.aggressive, fastMate: settings.fastMate, avoidDraws: settings.avoidDraws, gambit: settings.gambit, gambitName: settings.gambitName, three: settings.three, timeLeft: clockMe(), autoGuard: 0, safeMode: settings.safeMode, smartClock: settings.smartClock, brilliant: settings.brilliantMode, tricky: settings.trickyMode && !settings.brilliantMode, superHuman: settings.superHuman, trickStats: settings.trickStats, oppProfile: settings.oppProfile, oppStyle: S.oppStyle || ''};
         if (extraOpts) Object.assign(opts, extraOpts);
         return {fen, board: board.slice(), turn, seen, meter, cancelled, onInfo, opts};
     };
@@ -5139,6 +5358,8 @@
             }
             S.expectBoard = applyUci(ctx.board, res.move);
             S.expectAcc = res.accuracy;
+            S.expectBlunder = !!res.blunder;
+            S.trick = res.trick || null;
             S.engineLine = engineText(res.info);
             const evalLine = evalText(res.cp, res.mate, obs.turn);
             const lineLine = settings.lineShown && res.pv && res.pv.length > 1 ? 'Line: ' + lineText(ctx.board, res.pv, 6) : '';
@@ -5264,6 +5485,7 @@
                 meter.reset();
                 seen.clear();
                 S.expectBoard = null;
+                S.trick = null;
                 S.result = null;
                 S.soundKey = '';
             }
@@ -5272,7 +5494,14 @@
                 playTurnSound();
             }
             if (S.result && S.resultSig && S.resultSig !== rd.board.join('')) S.result = null;       // the game goes on (a take-back) or it is another game
-            if (S.expectBoard && sameBoard(S.expectBoard, rd.board) && S.expectAcc !== null && S.expectAcc !== undefined) meter.add(S.expectAcc);
+            if (S.expectBoard && sameBoard(S.expectBoard, rd.board) && S.expectAcc !== null && S.expectAcc !== undefined) meter.add(S.expectAcc, S.expectBlunder);
+            // Tricky Mode learns: our trick is on the board, and then the opponent's answer to it
+            if (S.trick && sameBoard(rd.board, S.trick.after)) S.trick.played = true;
+            else if (S.trick) {
+                const reply = S.trick.played ? inferMove(S.trick.after, rd.board) : null;
+                if (reply) save('trickStats', learnTrick(settings.trickStats, S.trick, reply));
+                S.trick = null;
+            }
             S.expectBoard = null;
             if (S.lastPos !== key) seen.set(key, (seen.get(key) || 0) + 1);
             S.lastPos = key;
