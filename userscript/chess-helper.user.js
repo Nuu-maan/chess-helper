@@ -3559,7 +3559,7 @@
     // ====================================================================== move classification (used by the opponent profile)
     const REVIEW_CLASSES = ['brilliant', 'great', 'tricky', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
     const REVIEW_LABELS = {brilliant: 'Brilliant', great: 'Great', tricky: 'Tricky', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder'};
-    const MOVE_COLORS = {best: '#22a7ff', mid: '#f5c518', worst: '#ff4d5e'};
+    const MOVE_COLORS = {best: '#1d9bf0', mid: '#eab308', worst: '#f2575c'};
 
     function classifyMove(i) {
         const loss = Math.max(0, i.winBefore - i.winAfter);
@@ -3692,16 +3692,16 @@
         let lastRect = null;
         const bar = document.createElement('div');
         bar.setAttribute('data-evalbar', '1');
-        bar.style.cssText = 'position:fixed;width:14px;border-radius:3px;overflow:hidden;background:#1b1b1b;border:1px solid #cfd6e6;z-index:2147483000;pointer-events:none;display:none;box-sizing:border-box';
+        bar.style.cssText = 'position:fixed;width:14px;border-radius:7px;overflow:hidden;background:#1a1a1a;box-shadow:0 0 0 1px rgba(127,127,127,.35),0 4px 8px -2px rgba(0,0,0,.2);z-index:2147483000;pointer-events:none;display:none;box-sizing:border-box';
         const barFill = document.createElement('div');
-        barFill.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#f4f4f4;height:50%';
+        barFill.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:#fbfbfb;height:50%;transition:height .4s cubic-bezier(.23,1,.32,1)';
         const barLabel = document.createElement('div');
-        barLabel.style.cssText = 'position:absolute;left:0;right:0;bottom:2px;text-align:center;font:800 9px/1 system-ui,Arial,sans-serif;color:#111;text-shadow:0 0 2px #fff';
+        barLabel.style.cssText = 'position:absolute;left:0;right:0;bottom:4px;text-align:center;font:600 7px/1 "' + FONT_NAME + '",system-ui,Arial,sans-serif;letter-spacing:-.03em;color:#171717';
         bar.appendChild(barFill);
         bar.appendChild(barLabel);
         const dangerEl = document.createElement('div');
         dangerEl.setAttribute('data-danger', '1');
-        dangerEl.style.cssText = 'position:fixed;background:#d32f2f;color:#fff;font:800 12px/1.2 system-ui,Arial,sans-serif;padding:4px 8px;border-radius:6px;z-index:2147483001;pointer-events:none;display:none;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+        dangerEl.style.cssText = 'position:fixed;background:radial-gradient(circle at 14px 50%,#f2575c 3.5px,transparent 4px) #262626;color:#f2f2f2;font:500 12.5px/1.3 "' + FONT_NAME + '",system-ui,Arial,sans-serif;padding:5px 11px 5px 25px;border-radius:10px;z-index:2147483001;pointer-events:none;display:none;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 20px -6px rgba(0,0,0,.45)';
         dangerEl.textContent = 'Danger';
         const cell = (i, flipped) => {
             const f = fileOf(i), r = rankOf(i);
@@ -3713,24 +3713,26 @@
             const main = m.kind === 'best';
             const [fx, fy] = cell(m.from, state.flipped), [tx, ty] = cell(m.to, state.flipped);
             for (const [x, y] of [[fx, fy], [tx, ty]]) {
-                svgEl('rect', {x: x + 0.04, y: y + 0.04, width: 0.92, height: 0.92, fill: col, 'fill-opacity': main ? 0.28 : 0.2, stroke: col, 'stroke-width': main ? 0.07 : 0.05, rx: 0.06, 'data-box': m.kind}, svg);
+                svgEl('rect', {x: x + 0.04, y: y + 0.04, width: 0.92, height: 0.92, fill: col, 'fill-opacity': main ? 0.24 : 0.16, stroke: col, 'stroke-width': main ? 0.055 : 0.04, rx: 0.17, 'data-box': m.kind}, svg);
             }
             const x1 = fx + 0.5, y1 = fy + 0.5, x2 = tx + 0.5, y2 = ty + 0.5;
             const len = Math.hypot(x2 - x1, y2 - y1) || 1;
             const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-            const head = main ? 0.34 : 0.28, back = main ? 0.42 : 0.36;
+            const head = main ? 0.2 : 0.17, back = main ? 0.36 : 0.32;
             const ex = x2 - ux * back, ey = y2 - uy * back;
-            svgEl('line', {x1: x1 + ux * 0.28, y1: y1 + uy * 0.28, x2: ex, y2: ey, stroke: col, 'stroke-width': main ? 0.17 : 0.13, 'stroke-linecap': 'round', opacity: main ? 0.92 : 0.82, 'data-line': m.kind}, svg);
+            svgEl('line', {x1: x1 + ux * 0.28, y1: y1 + uy * 0.28, x2: ex, y2: ey, stroke: col, 'stroke-width': main ? 0.13 : 0.1, 'stroke-linecap': 'round', opacity: main ? 0.95 : 0.85, 'data-line': m.kind}, svg);
             const px = -uy, py = ux;
-            svgEl('polygon', {points: [x2 - ux * 0.08, y2 - uy * 0.08, ex + px * head, ey + py * head, ex - px * head, ey - py * head].join(','), fill: col, opacity: main ? 0.96 : 0.86, 'data-arrow': m.kind}, svg);
+            svgEl('polygon', {points: [x2 - ux * 0.08, y2 - uy * 0.08, ex + px * head, ey + py * head, ex - px * head, ey - py * head].join(','), fill: col, stroke: col, 'stroke-width': 0.1, 'stroke-linejoin': 'round', opacity: main ? 0.95 : 0.85, 'data-arrow': m.kind}, svg);
             if (m.label) {                                  // the label: a dark box on top of the destination square, big enough to read
-                const py0 = Math.min(Math.max(ty + 0.02 + stacked * 0.44, 0.02), 7.52);
+                const under = uy > 0.3 && !m.sub && state.moves.filter((o) => o.to === m.to && o.label).length === 1;      // the arrow comes from above: its tip would be under the label
+                const py0 = under ? ty + 0.67 : Math.min(Math.max(ty + 0.02 + stacked * 0.44, 0.02), 7.52);
                 const g = svgEl('g', {'data-pill': m.kind}, svg);
-                svgEl('rect', {x: tx + 0.03, y: py0, width: 0.94, height: m.sub ? 0.42 : 0.3, rx: 0.08, fill: '#0b0f16', 'fill-opacity': 0.94, stroke: col, 'stroke-width': 0.045}, g);
-                const t1 = svgEl('text', {x: tx + 0.5, y: py0 + 0.24, 'text-anchor': 'middle', 'font-size': 0.25, 'font-weight': 800, 'font-family': 'system-ui,Arial,sans-serif', fill: col}, g);
+                svgEl('rect', {x: tx + 0.1, y: py0 + 0.02, width: 0.8, height: m.sub ? 0.42 : 0.29, rx: 0.11, fill: '#1a1a1a', stroke: '#fff', 'stroke-opacity': 0.16, 'stroke-width': 0.016}, g);
+                svgEl('circle', {cx: tx + 0.225, cy: py0 + 0.165, r: 0.045, fill: col}, g);
+                const t1 = svgEl('text', {x: tx + 0.57, y: py0 + 0.24, 'text-anchor': 'middle', 'font-size': 0.21, 'font-weight': 600, 'font-family': '"' + FONT_NAME + '",system-ui,Arial,sans-serif', fill: '#f2f2f2'}, g);
                 t1.textContent = m.label;
                 if (m.sub) {
-                    const t2 = svgEl('text', {x: tx + 0.5, y: py0 + 0.38, 'text-anchor': 'middle', 'font-size': 0.115, 'font-weight': 700, 'font-family': 'system-ui,Arial,sans-serif', fill: '#e6ebf5'}, g);
+                    const t2 = svgEl('text', {x: tx + 0.5, y: py0 + 0.38, 'text-anchor': 'middle', 'font-size': 0.115, 'font-weight': 500, 'font-family': '"' + FONT_NAME + '",system-ui,Arial,sans-serif', fill: '#a3a3a3'}, g);
                     t2.textContent = m.sub;
                 }
             }
@@ -3764,11 +3766,11 @@
             positionExtras(lastRect);
         }
         function positionExtras(r) {
-            bar.style.left = Math.max(2, r.left - 21) + 'px';
+            bar.style.left = Math.max(2, r.left - 22) + 'px';
             bar.style.top = r.top + 'px';
             bar.style.height = r.height + 'px';
             dangerEl.style.left = r.left + 'px';
-            dangerEl.style.top = Math.max(0, r.top - 28) + 'px';
+            dangerEl.style.top = Math.max(0, r.top - 34) + 'px';
         }
         let raf = 0;
         function loop() {
@@ -3790,6 +3792,7 @@
                 if (window.__chApp) window.__chApp.marks(moves || []);
                 state = {el, flipped, moves: moves || []};
                 start();
+                if (svg.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) svg.animate([{opacity: 0, filter: 'blur(3px)'}, {opacity: 1, filter: 'blur(0)'}], {duration: 200, easing: 'cubic-bezier(.23,1,.32,1)'});
             },
             clear() {
                 state = null;
@@ -3818,10 +3821,9 @@
                 barLabel.textContent = model.label || '';
                 bar.title = 'Evaluation (White +)';
                 const whiteBottom = !model.flipped, inWhite = (model.whitePct >= 50) === whiteBottom;
-                barLabel.style.color = inWhite ? '#111' : '#fff';
-                barLabel.style.textShadow = inWhite ? '0 0 2px #fff' : '0 0 2px #000';
-                barLabel.style.bottom = inWhite ? '2px' : 'auto';
-                barLabel.style.top = inWhite ? 'auto' : '2px';
+                barLabel.style.color = inWhite ? '#171717' : '#f2f2f2';
+                barLabel.style.bottom = inWhite ? '4px' : 'auto';
+                barLabel.style.top = inWhite ? 'auto' : '4px';
                 bar.style.display = 'block';
                 if (lastRect) positionExtras(lastRect);
             },
@@ -4389,7 +4391,7 @@
         function build() {
             host.textContent = '';
             if (!st) return;
-            const col = st.mode === 2 ? 'rgba(0,0,0,0.97)' : 'rgba(0,0,0,0.58)';
+            const col = st.mode === 2 ? 'rgba(0,0,0,0.97)' : 'rgba(26,26,26,0.6)';
             for (let sq = 0; sq < 64; sq++) {
                 if (st.allow.has(sq)) continue;
                 const f = fileOf(sq), rk = rankOf(sq), c = st.flipped ? 7 - f : f, row = st.flipped ? rk : 7 - rk;
