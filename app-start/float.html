@@ -1,13 +1,25 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperChess</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SuperChess</title>
 <style>
-body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#ff7a00}
-#app{display:flex;flex-wrap:wrap;gap:4px;padding:4px;width:296px}
-#app button{flex:1;background:#000;color:#ff7a00;border:1px solid #ff7a00;border-radius:8px;padding:7px 4px}
-#msg{width:100%;font-size:11px;color:#bbb}
+/* the same colours as the helper window (userscript/chess-helper.user.js) */
+:root{--raised:#fff;--surface:#f2f2f2;--control:#ececec;--hover:#e4e4e4;--text:#171717;--text2:#6b6b6b}
+:root.dark{--raised:#262626;--surface:#2e2e2e;--control:#333;--hover:#3c3c3c;--text:#f2f2f2;--text2:#a3a3a3}
+body{margin:0;background:var(--raised);font:400 13px/1.5 "CHH Geist",system-ui,arial,sans-serif;color:var(--text2);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+#msg{margin:8px 6px 0;padding:10px 12px;border-radius:14px;background:var(--surface);color:var(--text)}
+#msg:empty{display:none}
+/* the EXE: the helper fills the window at any size, the two buttons stay at the bottom */
+body.pc{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.pc #app{order:1;display:flex;flex-wrap:wrap;gap:8px;padding:8px}
+.pc #msg{order:-1;width:100%;box-sizing:border-box;margin:0}
+#app button{flex:1;min-height:34px;padding:0 14px;border:0;border-radius:12px;background:var(--control);color:var(--text);font:inherit;font-weight:500;cursor:pointer;transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
+#app button:hover{background:var(--hover)}
+#app button:active{transform:scale(.96)}
+#app button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#app button{transition:none}}
 </style></head><body>
 <div id="app"><div id="msg"></div></div>
 <script>
+document.documentElement.classList.toggle('dark', ((t) => t === '"dark"' || (t !== '"light"' && matchMedia('(prefers-color-scheme: dark)').matches))(localStorage.getItem('chess-helper-theme')));     // until the helper says it
 // The floating window of the APK and the EXE: the userscript itself, fed by the app's screen reader. window.__chApp is all it needs.
 (function () {
     const android = window.ChessApp || null;                              // the APK's Java bridge; the EXE serves this page from 127.0.0.1
@@ -27,6 +39,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
     // screen index 0..63 (top left first) <-> board index (a8 = 0): the same number, turned around when Black is at the bottom
     const turned = (i) => (st.flip ? 63 - i : i);
     let lastMarks = '', lastBlock = '';
+    let onTop = null;                                                     // the document of the "Keep on top" window
     window.__chApp = {
         hint: 'Show your chess game on the screen. The board is read by itself.',
         read() {
@@ -61,7 +74,11 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
         },
         turn() {},
         close() { send('close'); },
-        maxHeight: () => (android ? android.maxHeight() : 640)
+        maxHeight: android && (() => android.maxHeight()),
+        theme(dark) {
+            for (const d of [document, onTop]) if (d) d.documentElement.classList.toggle('dark', dark);
+            send('theme', dark ? 1 : 0);
+        }
     };
     if (android) {
         let height = 0;                                                  // moving the window is slow: only for a real change
@@ -75,6 +92,7 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
             const name = o.url.split('/').pop();
             fetch('/engines/' + name).then(async (r) => o.onload({status: r.status, response: o.responseType === 'arraybuffer' ? await r.arrayBuffer() : await r.text()}), () => o.onerror());
         };
+        document.body.className = 'pc';
         const bar = document.getElementById('app');
         const add = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', fn); bar.insertBefore(b, document.getElementById('msg')); return b; };
         add('Website mode', () => send('website'));
@@ -84,9 +102,13 @@ body{margin:0;background:#000;width:304px;font:13px system-ui,sans-serif;color:#
                 const style = w.document.createElement('style');
                 style.textContent = document.querySelector('style').textContent;
                 w.document.head.appendChild(style);
+                w.document.body.className = 'pc';
+                w.document.documentElement.className = document.documentElement.className;
+                for (const f of document.fonts) try { w.document.fonts.add(f); } catch (e) { /* the system font is used there */ }
+                onTop = w.document;
                 const moved = Array.from(document.body.children).filter((e) => e.tagName !== 'SCRIPT');
                 for (const e of moved) w.document.body.appendChild(e);
-                w.addEventListener('pagehide', () => { for (const e of moved) document.body.appendChild(e); });
+                w.addEventListener('pagehide', () => { onTop = null; for (const e of moved) document.body.appendChild(e); });
             });
         }
         const s = document.createElement('script');
