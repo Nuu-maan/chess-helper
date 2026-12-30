@@ -2558,7 +2558,7 @@
         // hidden features: off by default and their buttons are not shown in the window
         tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, trickyMode: false, superHuman: false, trickStats: null, evalBar: false,
         siteAdapters: false, coachNotes: false,
-        hideDebug: true, x: null, y: 60, collapsed: false, features: true, shown: {}
+        hideDebug: true, x: null, y: 60, theme: 'auto', collapsed: false, features: true, shown: {}
     };
     const THINK_MS = [250, 1000, 3000, 8000];
     const THINK_NAMES = ['Instant', 'Fast', 'Normal', 'Deep'];
@@ -4572,7 +4572,7 @@
         };
     })();
 
-    // ====================================================================== the helper window (the same look and buttons as the app's floating window)
+    // ====================================================================== the helper window (the same on websites and in the apps' floating window)
     const FEATURES = [
         ['power', 'Helper ON / OFF'], ['engine', 'Engine: Stockfish 19 / Patricia 5.1'], ['mate', 'Fast Checkmate 100%'], ['draws', 'Avoid draws'],
         ['human', 'Human-Like'], ['hidedebug', 'Hide debug'], ['rating', 'Rating (read from the page)'], ['think', 'Think time'],
@@ -4605,29 +4605,62 @@
         '• Think time: Instant, Fast, Normal, Deep. With little time on your clock it thinks faster by itself.\n' +
         '• Hide the site arrows: hides the green hint arrow of chess.com.\n' +
         '• Variants (Crazyhouse, Chess960, Horde, King of the Hill, Three-check, Antichess, Atomic, Racing Kings): the engines only know normal chess, so the helper says so instead of suggesting a move that could be illegal. If the page is really normal chess, tap "work anyway".\n' +
-        '• ⚙ hides or shows the buttons, long-press ⚙ to choose which buttons are shown.';
+        '• The sliders button at the top hides or shows the buttons, long-press it to choose which buttons are shown.\n' +
+        '• The button next to it is the theme: the same as the device, light or dark.';
 
     const panel = (() => {
         const host = document.createElement('div');
         host.style.cssText = 'position:fixed;z-index:2147483600;left:0;top:0;';
         const root = host.attachShadow({mode: 'open'});
         root.innerHTML = '<style>' +
-            ':host{all:initial}.card{font:13px/1.35 system-ui,sans-serif;color:#e8ecf4;background:#1F2430;border-radius:14px;width:min(300px,92vw);box-shadow:0 6px 26px rgba(0,0,0,.55);overflow:hidden}' +
-            '.bar{display:flex;align-items:center;gap:4px;padding:6px 8px;background:#11151C;cursor:grab;touch-action:none;user-select:none}' +
-            '.bar b{flex:1;font-size:15px;color:#00E000;white-space:nowrap}.bar button{all:unset;cursor:pointer;padding:2px 9px;font-size:17px;color:#cfd6e6}' +
-            '.body{padding:8px 9px 10px;display:flex;flex-direction:column;gap:6px;max-height:min(76vh,640px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}' +
-            '.status{white-space:pre-wrap;min-height:34px;font-size:13px}.move{font-weight:700;color:#7cc4ff;font-size:14px}' +
-            '.dbg{white-space:pre-wrap;font-size:11px;color:#9aa4bd}.warn{color:#ffb74d}' +
-            '.row{display:flex;gap:6px}.row>*{flex:1;min-width:0}' +
-            'button.b,input{all:unset;box-sizing:border-box;background:#323A4D;color:#fff;border-radius:8px;padding:7px 8px;text-align:center;cursor:pointer;min-width:0;font-size:12.5px}' +
-            'button.b.on{background:#1B4A24}input{cursor:text;background:#161a24;border:1px solid #3d4660;text-align:left}' +
-            '.how{white-space:pre-wrap;font-size:12px;color:#cdd5e6;background:#161a24;border-radius:8px;padding:8px;max-height:260px;overflow-y:auto;overscroll-behavior:contain}.rate{font-size:12px;color:#9fd2ff;background:#161a24;border-radius:8px;padding:6px 8px}' +
-            '.pick{display:flex;flex-direction:column;gap:4px}.ask{background:#3b2f12;border:1px solid #c58b1c;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}.ask .t{white-space:pre-wrap;font-size:12px;color:#ffe3a3}' +
-            '.opening{font-size:11.5px;color:#9fd2ff;background:#161a24;border-radius:6px;padding:5px 7px}' +
-            '.card.mobile{width:min(300px,96vw)}.card.mobile button.b,.card.mobile input{padding:10px 8px;font-size:13.5px}.card.mobile .status{font-size:14px}' +
+            ':host{all:initial}*{box-sizing:border-box}' +
+            '.card{--surface:#f2f2f2;--surface-hover:#ebebeb;--raised:#fff;--control:#ececec;--control-hover:#e4e4e4;--text:#171717;--text2:#6b6b6b;--text3:#6e6e6e;--line:rgba(0,0,0,.07);--off:#d4d4d4;--btn:#171717;--btn-hover:#333;--btn-fg:#fbfbfb;' +
+            '--good:#16a34a;--warn:#946200;--tray:0 0 0 1px rgba(0,0,0,.06),0 1px 2px -1px rgba(0,0,0,.06),0 2px 4px 0 rgba(0,0,0,.04);--pop:0 0 0 1px rgba(0,0,0,.06),0 4px 8px -2px rgba(0,0,0,.06),0 12px 24px -4px rgba(0,0,0,.08);--lift:0 0 0 1px rgba(0,0,0,.08),0 8px 16px -4px rgba(0,0,0,.1),0 24px 48px -8px rgba(0,0,0,.18);--ease:cubic-bezier(.23,1,.32,1);' +
+            'font:400 13px/1.5 "' + FONT_NAME + '",system-ui,arial,sans-serif;color:var(--text2);background:var(--raised);border-radius:20px;width:min(320px,94vw);box-shadow:var(--pop);overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;transition:background-color .22s ease-out,box-shadow .2s var(--ease);animation:in .26s var(--ease) both}' +
+            '.card.dark{--surface:#2e2e2e;--surface-hover:#353535;--raised:#262626;--control:#333;--control-hover:#3c3c3c;--text:#f2f2f2;--text2:#a3a3a3;--text3:#9c9c9c;--line:rgba(255,255,255,.07);--off:#4a4a4a;--btn:#f2f2f2;--btn-hover:#dcdcdc;--btn-fg:#1a1a1a;' +
+            '--good:#3fcf6e;--warn:#e3b341;--tray:0 0 0 1px rgba(255,255,255,.07);--pop:0 0 0 1px rgba(255,255,255,.08),0 16px 40px -12px rgba(0,0,0,.6);--lift:0 0 0 1px rgba(255,255,255,.12),0 24px 56px -12px rgba(0,0,0,.75)}' +
+            '.card.held{box-shadow:var(--lift)}' +
+            '@keyframes in{0%{opacity:0;filter:blur(4px);transform:translateY(10px)}}' +
+            '@keyframes swap{0%{opacity:0;filter:blur(3px);transform:translateY(2px)}}' +
+            '@keyframes ping{75%,to{opacity:0;transform:scale(2.2)}}' +
+            '@keyframes busy{50%{opacity:.35}}' +
+            'button,input{all:unset;box-sizing:border-box;font:inherit;-webkit-tap-highlight-color:transparent}button{cursor:pointer}svg{display:block;flex:none;pointer-events:none}' +
+            'button:focus-visible{outline:2px solid var(--text);outline-offset:-2px}' +
+            '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}' +
+            // the title bar
+            '.bar{display:flex;align-items:center;padding:8px 8px 8px 14px;color:var(--text);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.held .bar{cursor:grabbing}' +
+            '.bar b{flex:1;min-width:0;margin-left:9px;font-size:15px;font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+            '.bar button{display:grid;place-items:center;min-width:32px;height:32px;border-radius:10px;color:var(--text2);transition:background-color .15s var(--ease),color .15s var(--ease),transform .15s var(--ease)}.bar button:active{transform:scale(.94)}' +
+            '.bar button.on{color:var(--text)}.bar button.arm{padding:0 9px;font-size:12px;font-weight:500;color:var(--btn-fg);background:var(--btn)}' +
+            '.bar button>*{grid-area:1/1;transition:opacity .3s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1),filter .3s cubic-bezier(.2,0,0,1)}.bar .out{opacity:0;transform:scale(.25);filter:blur(4px)}' +
+            '#min svg{transition:transform .24s var(--ease)}#min.shut svg{transform:rotate(-90deg)}' +
+            // the part that folds away
+            '.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--ease)}.fold.shut{grid-template-rows:0fr}.clip{min-height:0;overflow:hidden;transition:visibility .24s}.shut .clip{visibility:hidden}' +
+            '.body{padding:0 6px 8px;display:flex;flex-direction:column;gap:6px;max-height:min(76vh,640px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--off) transparent}.body>*{flex-shrink:0}' +
+            '.now{display:flex;gap:10px;background:var(--surface);border-radius:14px;padding:10px 12px}.status{flex:1;min-width:0;min-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}' +
+            '.move{font-weight:500;color:var(--text);font-size:15px;line-height:1.35;letter-spacing:-.01em;margin-bottom:3px}.swap{animation:swap .24s var(--ease) both}.warn{color:var(--warn)}' +
+            '.dot{position:relative;flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--off);transition:background-color .2s var(--ease)}.dot.go{background:var(--good)}.dot.careful{background:var(--warn)}.dot.busy{background:var(--text3);animation:busy 1.2s ease-in-out infinite}' +
+            '.dot.go::after{content:"";position:absolute;inset:-1px;border-radius:50%;background:inherit;opacity:.6;animation:ping 1s cubic-bezier(0,0,.2,1) infinite}' +
+            '.dbg,.opening,.rate{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--text3);padding:0 12px}.opening{color:var(--text)}.dbg{font-size:11px;font-variant-numeric:tabular-nums}' +
+            // the rows
+            '#feat{display:flex;flex-direction:column}.head{display:flex;gap:7px;padding:12px 8px 5px;font-size:12.5px;color:var(--text3);font-variant-numeric:tabular-nums}.head i{font-style:normal;opacity:.55}' +
+            '.b{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:6px 10px 6px 6px;border-radius:14px;text-align:left;transition:background-color .1s var(--ease),transform .15s var(--ease)}button.b:active{transform:scale(.985)}' +
+            '.tile{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--control);color:var(--text2);transition:background-color .2s var(--ease),color .2s var(--ease)}.b.on .tile{background:var(--btn);color:var(--btn-fg)}' +
+            '.tx{flex:1;min-width:0;line-height:1.3}.t,.s{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t{font-size:14px;color:var(--text)}.s{font-size:12px;color:var(--text3)}.end{color:var(--text3);transition:color .15s var(--ease),transform .2s var(--ease)}.b.open .end{transform:rotate(90deg)}' +
+            '.sw{flex:none;width:30px;height:18px;border-radius:9px;background:var(--off);transition:background-color .2s var(--ease)}.sw::after{content:"";display:block;width:14px;height:14px;margin:2px;border-radius:7px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .24s var(--ease),width .15s var(--ease),background-color .2s var(--ease)}' +
+            '.on .sw{background:var(--btn)}.on .sw::after{transform:translateX(12px);background:var(--btn-fg)}button.b:active .sw::after{width:17px}button.b.on:active .sw::after{transform:translateX(9px)}' +
+            'input{width:76px;height:30px;padding:0 10px;border-radius:10px;background:var(--control);color:var(--text);font-size:13px;text-align:right;cursor:text;transition:background-color .15s var(--ease),box-shadow .15s var(--ease)}input:focus{background:var(--raised);box-shadow:0 0 0 1px var(--text2),0 0 0 4px var(--line)}' +
+            // text buttons, questions, help
+            '.btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 14px;border-radius:12px;font-size:13px;font-weight:500;line-height:1.3;text-align:center;background:var(--control);color:var(--text);transition:background-color .15s var(--ease),transform .15s var(--ease)}.btn:active{transform:scale(.96)}.btn.on{background:var(--btn);color:var(--btn-fg)}.btn.wide{margin:8px 6px 2px}.btn:focus-visible{outline-offset:2px}' +
+            '.row{display:flex;gap:8px}.ask{display:flex;flex-direction:column;gap:12px;margin:2px;padding:12px;border-radius:14px;background:var(--raised);box-shadow:var(--tray);animation:in .24s var(--ease) both}.ask .t{white-space:pre-wrap;font-size:12.5px;color:var(--text2)}' +
+            '.note{padding:8px 8px 6px;font-size:12.5px;color:var(--text3)}.how{white-space:pre-wrap;margin:4px 2px 0;padding:12px;border-radius:14px;background:var(--surface);font-size:12.5px;max-height:280px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--off) transparent;animation:swap .24s var(--ease) both}' +
+            '@media(hover:hover){.bar button:hover{background:var(--control);color:var(--text)}.bar button.arm:hover{background:var(--btn-hover);color:var(--btn-fg)}button.b:hover{background:var(--surface)}button.b:hover .end{color:var(--text)}.btn:hover{background:var(--control-hover)}.btn.on:hover{background:var(--btn-hover)}}' +
+            '.card.mobile .b{min-height:52px}.card.mobile .tile{width:36px;height:36px;border-radius:10px}.card.mobile .t{font-size:15px}.card.mobile .s{font-size:12.5px}.card.mobile .btn{min-height:42px}.card.mobile .ask .t{font-size:13px}.card.mobile .bar button{min-width:36px;height:36px}.card.mobile input{height:36px;font-size:16px}' +
+            '.card.app{width:100%;border-radius:0;box-shadow:none;animation:none}.app .bar{cursor:default}.app .fold,.app .clip{transition:none}' +          // the apps' window is the frame, and it is resized to fit: no height animation
+            '@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition-duration:.01ms!important}}' +
             '</style>' +
-            '<div class="card" id="card"><div class="bar" id="drag"><b id="title">♞  Chess Helper</b><button id="gear" title="Tap: hide / show the buttons. Long-press: choose the buttons">⚙</button><button id="min" title="Collapse">–</button><button id="close" title="Close">✕</button></div>' +
-            '<div class="body" id="body"><div class="opening" id="opening" style="display:none"></div><div class="opening" id="info" style="display:none"></div><div id="ask"></div><div class="status" id="status">Looking for a chess board…</div><div class="rate" id="rate" style="display:none"></div><div class="dbg" id="dbg"></div><div id="feat"></div></div></div>';
+            '<div class="card" id="card"><div class="bar" id="drag"><svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + MARK + '"/></svg><b id="title">Chess Helper</b><button id="theme"></button><button id="gear" title="Tap: hide / show the buttons. Long-press: choose the buttons" aria-label="Buttons"></button><button id="min"></button><button id="close" title="Close" aria-label="Close"></button></div>' +
+            '<div class="fold" id="fold"><div class="clip"><div class="body" id="body"><div class="now"><span class="dot busy" id="dot"></span><div class="status" id="status">Looking for a chess board…</div></div><div class="opening" id="opening" style="display:none"></div><div class="opening" id="info" style="display:none"></div><div id="ask"></div><div class="rate" id="rate" style="display:none"></div><div class="dbg" id="dbg"></div><div id="feat"></div></div></div></div></div>';
         const $ = (id) => root.getElementById(id);
         const el = (tag, cls, text) => {
             const e = document.createElement(tag);
@@ -4635,100 +4668,141 @@
             if (text !== undefined) e.textContent = text;
             return e;
         };
+        for (const id of ['gear', 'min', 'close']) $(id).appendChild(icon(id === 'min' ? 'fold' : id, 16));
         const api = {host, onChange() {}, onClose() {}, debugLines: [], engineInfo: () => ''};
         const shown = (k) => settings.shown[k] !== false && !(window.__chApp && (k === 'device' || k === 'arrows'));   // app mode: no page to adapt to
         let howOpen = false, choosing = false, pickingGambit = false;
         let asking = null;                                  // {text, yesLabel, onYes}: a question shown inside the window (a page dialog may be blocked)
 
+        // ---- light, dark, or what the device says
+        const THEMES = ['auto', 'light', 'dark'], THEME_NAMES = {auto: 'same as the device', light: 'light', dark: 'dark'};
+        const night = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : {matches: false};
+        const themeIcons = {auto: icon('system', 16), light: icon('light', 16), dark: icon('dark', 16)};
+        for (const k of THEMES) $('theme').appendChild(themeIcons[k]);
+        function applyTheme() {
+            const t = THEMES.includes(settings.theme) ? settings.theme : 'auto', dark = t === 'dark' || (t === 'auto' && night.matches);
+            $('card').classList.toggle('dark', dark);
+            for (const k of THEMES) themeIcons[k].setAttribute('class', k === t ? '' : 'out');
+            $('theme').title = 'Theme: ' + THEME_NAMES[t];
+            $('theme').setAttribute('aria-label', $('theme').title);
+            if (window.__chApp && window.__chApp.theme) window.__chApp.theme(dark);
+        }
+        $('theme').addEventListener('click', () => { save('theme', THEMES[(THEMES.indexOf(settings.theme) + 1) % THEMES.length]); applyTheme(); });
+        if (night.addEventListener) night.addEventListener('change', applyTheme);
+
         const btn = (label, on, fn) => {
-            const b = el('button', 'b' + (on ? ' on' : ''), label);
+            const b = el('button', 'btn' + (on ? ' on' : ''), label);
             b.addEventListener('click', fn);
             return b;
         };
-        const row = (...items) => {
-            const r = el('div', 'row');
-            for (const i of items) if (i) r.appendChild(i);
-            return r.childNodes.length ? r : null;
+        const was = {};                                     // what every row showed before: the list is built again after a tap, and the change is animated from here
+        let later = [];
+        /** One row: icon, name, value. kind: 'switch', 'select' (a tap goes to the next value), 'go' (opens something), 'check' (one of a list). */
+        const item = (key, name, value, on, kind, fn, iconName) => {
+            const b = el(fn ? 'button' : 'label', 'b'), old = was[key] || {on, value};
+            const tile = el('span', 'tile'), tx = el('span', 'tx'), s = el('span', 's', value);
+            tile.appendChild(icon(iconName || key));
+            tx.append(el('span', 't', name), el('span', 'sr', ': '), s);
+            b.append(tile, tx);
+            b.dataset.k = key;
+            b.classList.toggle('on', old.on);
+            if (old.on !== on) later.push(() => b.classList.toggle('on', on));
+            if (old.value !== value) s.classList.add('swap');
+            was[key] = {on, value};
+            if (kind === 'switch') {
+                b.setAttribute('role', 'switch');
+                b.setAttribute('aria-checked', String(on));
+                b.appendChild(el('span', 'sw'));
+            } else if (kind && (kind !== 'check' || on)) {
+                const end = icon(kind, 14);
+                end.setAttribute('class', 'end');
+                b.appendChild(end);
+            }
+            if (fn) b.addEventListener('click', fn);
+            return b;
         };
         const changed = () => {
             api.refresh();
             api.onChange();
         };
+        const flip = (k, after) => () => { save(k, !settings[k]); if (after) after(); changed(); };
 
         function buildFeatures() {
-            const f = $('feat');
+            const f = $('feat'), had = root.activeElement && root.activeElement.dataset ? root.activeElement.dataset.k : '';
             f.textContent = '';
-            f.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+            later = [];
+            fillFeatures(f);
+            if (later.length) {
+                void f.offsetWidth;                         // the old state is laid out first, so that the change is animated
+                for (const go of later) go();
+            }
+            const again = had && [...f.querySelectorAll('button.b')].find((b) => b.dataset.k === had);
+            if (again) again.focus({preventScroll: true});
+        }
+        function fillFeatures(f) {
             if (choosing) {
-                const p = el('div', 'pick');
-                p.appendChild(el('div', 'dbg', 'Choose the buttons that are shown:'));
+                f.appendChild(el('div', 'note', 'Choose the buttons that are shown:'));
                 for (const [k, name] of FEATURES) {
-                    p.appendChild(btn(name + ': ' + (shown(k) ? 'SHOWN' : 'HIDDEN'), shown(k), () => {
+                    f.appendChild(item('show-' + k, name, shown(k) ? 'Shown' : 'Hidden', shown(k), 'switch', () => {
                         const m = Object.assign({}, settings.shown);
                         m[k] = !shown(k);
                         save('shown', m);
                         buildFeatures();
-                    }));
+                    }, k));
                 }
-                p.appendChild(btn('Done', false, () => {
+                const done = btn('Done', true, () => {
                     choosing = false;
                     api.refresh();
-                }));
-                f.appendChild(p);
+                });
+                done.classList.add('wide');
+                f.appendChild(done);
                 return;
             }
             if (pickingGambit) {
-                const p = el('div', 'pick');
-                p.appendChild(el('div', 'dbg', 'Choose the opening to play from the book (W = White plays it, B = Black plays it):'));
-                p.appendChild(btn('Any opening (the whole book)', !settings.gambitName, () => { save('gambitName', ''); pickingGambit = false; changed(); }));
+                const pick = (name) => () => { save('gambitName', name); pickingGambit = false; changed(); };
+                f.appendChild(el('div', 'note', 'Choose the opening to play from the book:'));
+                f.appendChild(item('pick-', 'Any opening', 'The whole book', !settings.gambitName, 'check', pick(''), 'opening'));
                 for (const {name, side} of gambits.names()) {
-                    p.appendChild(btn(name + ' (' + (side === 'w' ? 'W' : 'B') + ')', settings.gambitName === name, () => {
-                        save('gambitName', name);
-                        pickingGambit = false;
-                        changed();
-                    }));
+                    f.appendChild(item('pick-' + name + side, name, side === 'w' ? 'White plays it' : 'Black plays it', settings.gambitName === name, 'check', pick(name), side === 'w' ? 'white' : 'black'));
                 }
-                p.appendChild(btn('Cancel', false, () => { pickingGambit = false; buildFeatures(); }));
-                f.appendChild(p);
+                const cancel = btn('Cancel', false, () => { pickingGambit = false; buildFeatures(); });
+                cancel.classList.add('wide');
+                f.appendChild(cancel);
                 return;
             }
             if (!settings.features) return;
-            if (shown('power')) f.appendChild(btn('Helper: ' + (settings.enabled ? 'ON' : 'OFF'), settings.enabled, () => { save('enabled', !settings.enabled); changed(); }));
-            if (shown('engine')) {
-                f.appendChild(btn(settings.aggressive ? 'Engine: AGGRESSIVE - Patricia 5.1 (tap for NORMAL: Stockfish 19)' : 'Engine: NORMAL - Stockfish 19 (tap for AGGRESSIVE: Patricia 5.1)',
-                    settings.aggressive, () => { save('aggressive', !settings.aggressive); changed(); }));
-            }
-            const r1 = row(shown('mate') && btn('Fast Checkmate 100%', settings.fastMate, () => { save('fastMate', !settings.fastMate); changed(); }),
-                shown('draws') && btn('Avoid draws', settings.avoidDraws, () => { save('avoidDraws', !settings.avoidDraws); changed(); }));
-            if (r1) f.appendChild(r1);
-            const r2 = row(shown('human') && btn('Human-Like', settings.human, () => { save('human', !settings.human); if (settings.human) save('superHuman', false); changed(); }),
-                shown('hidedebug') && btn('Hide debug', settings.hideDebug, () => { save('hideDebug', !settings.hideDebug); changed(); }));
-            if (r2) f.appendChild(r2);
-            if (shown('superhuman')) f.appendChild(btn('SuperHuman-like: ' + (settings.superHuman ? 'ON (blunders on purpose)' : 'OFF'), settings.superHuman, () => {
-                save('superHuman', !settings.superHuman);
-                if (settings.superHuman) save('human', false);
-                changed();
-            }));
-            const sideName = {auto: 'Auto', w: 'White', b: 'Black'};
-            const r3 = row(shown('think') && btn('Think time: ' + THINK_NAMES[settings.thinkLevel], false, () => { save('thinkLevel', (settings.thinkLevel + 1) % THINK_NAMES.length); changed(); }),
-                shown('side') && btn('My piece: ' + sideName[settings.side], false, () => { save('side', settings.side === 'auto' ? 'w' : settings.side === 'w' ? 'b' : 'auto'); changed(); }));
-            if (r3) f.appendChild(r3);
-            if (shown('rating')) {
-                const idx = RATING_CYCLE.indexOf(settings.rating);
-                f.appendChild(btn('Rating: ' + (settings.rating === 'auto' ? 'AUTO (read from the page)' : settings.rating + ' (set by hand)') + ' · tap to change', settings.rating !== 'auto',
-                    () => { save('rating', RATING_CYCLE[(idx + 1) % RATING_CYCLE.length]); changed(); }));
-            }
-            if (shown('both')) f.appendChild(btn('Both sides: ' + (settings.both ? 'ON (show every turn)' : 'OFF (my turn only)'), settings.both, () => { save('both', !settings.both); changed(); }));
-            if (shown('auto')) {
-                f.appendChild(btn('Auto move: ' + (settings.automove ? 'ON (plays my moves)' : 'OFF'), settings.automove, () => {
-                    save('automove', !settings.automove);
-                    changed();
-                }));
-            }
-            if (shown('delay')) {                                     // free text: "Human", "1s", "0.5s" ...
+            const section = (title, items) => {
+                const list = items.filter(Boolean);
+                if (!list.length) return;
+                const h = el('div', 'head', title);
+                h.append(el('i', '', '/'), String(list.length).padStart(2, '0'));
+                f.append(h, ...list);
+            };
+            const next = (k, list) => () => { save(k, list[(list.indexOf(settings[k]) + 1) % list.length]); changed(); };
+            const step = (k, names) => () => { save(k, (settings[k] + 1) % names.length); changed(); };
+
+            section('engine', [
+                shown('power') && item('power', 'Helper', settings.enabled ? 'On' : 'Off', settings.enabled, 'switch', flip('enabled')),
+                shown('engine') && item('engine', 'Engine', settings.aggressive ? 'Aggressive - Patricia 5.1' : 'Normal - Stockfish 19', settings.aggressive, 'select', flip('aggressive')),
+                shown('think') && item('think', 'Think time', THINK_NAMES[settings.thinkLevel], false, 'select', step('thinkLevel', THINK_NAMES)),
+                shown('rating') && item('rating', 'Rating', settings.rating === 'auto' ? 'Auto (read from the page)' : settings.rating + ' (set by hand)', settings.rating !== 'auto', 'select', next('rating', RATING_CYCLE)),
+                shown('mate') && item('mate', 'Fast Checkmate 100%', 'Plays the shortest forced mate', settings.fastMate, 'switch', flip('fastMate')),
+                shown('draws') && item('draws', 'Avoid draws', 'Does not repeat a position', settings.avoidDraws, 'switch', flip('avoidDraws'))
+            ]);
+            section('style', [
+                shown('human') && item('human', 'Human-Like', 'Plays like a person of my rating', settings.human, 'switch', flip('human', () => { if (settings.human) save('superHuman', false); })),
+                shown('superhuman') && item('superhuman', 'SuperHuman-like', 'Blunders on purpose', settings.superHuman, 'switch', flip('superHuman', () => { if (settings.superHuman) save('human', false); })),
+                shown('brilliant') && item('brilliant', 'Brilliant Mode', 'Looks for sound sacrifices', settings.brilliantMode, 'switch', flip('brilliantMode', () => { if (settings.brilliantMode) save('trickyMode', false); })),
+                shown('tricky') && item('tricky', 'Tricky Mode', 'Baits a natural mistake', settings.trickyMode, 'switch', flip('trickyMode', () => { if (settings.trickyMode) save('brilliantMode', false); })),
+                shown('gambit') && item('gambit', 'Traps and gambits', GAMBIT_NAMES[settings.gambit], settings.gambit > 0, 'select', step('gambit', GAMBIT_NAMES)),
+                shown('gambit') && settings.gambit > 0 && item('openingpick', 'Opening', settings.gambitName || 'Any opening', !!settings.gambitName, 'go', () => { pickingGambit = true; buildFeatures(); }),
+                shown('safemove') && item('safemove', 'Safe-Move mode', 'Lowest risk when I am ahead', settings.safeMode, 'switch', flip('safeMode'))
+            ]);
+            let delay = null;
+            if (shown('delay')) {                                     // free text: "1s", "0.5s" ...
                 const inp = document.createElement('input');
                 inp.type = 'text';
-                inp.placeholder = '1s / 0.5s / 0.05s';
+                inp.placeholder = '0.5s';
                 inp.title = 'Auto move delay in seconds: 1s, 0.5s, 0.05s, 0.01s (0 = no delay). The same on every website.';
                 inp.value = autoDelayText(settings.autoDelay);
                 inp.addEventListener('change', () => {
@@ -4738,54 +4812,37 @@
                     inp.value = autoDelayText(settings.autoDelay);
                     changed();
                 });
-                f.appendChild(inp);
-                const ad = autoDelayModel();
-                f.appendChild(el('div', 'dbg', 'Auto move delay: ' + (ad.ms ? autoDelayText(ad.ms) + ' (exact, the same on every website)' : 'none') + '. Type seconds like 1s, 0.5s, 0.05s or 0.01s.'));
+                delay = item('delay', 'Auto move delay', 'Exact, like 1s or 0.05s', false, '', null);
+                delay.appendChild(inp);
             }
-            if (shown('three')) f.appendChild(btn('Best / Mid / Worst boxes: ' + (settings.three ? 'ON' : 'OFF'), settings.three, () => { save('three', !settings.three); changed(); }));
-            if (shown('block')) f.appendChild(btn('Block other squares: ' + BLOCK_NAMES[settings.block], settings.block > 0, () => { save('block', (settings.block + 1) % BLOCK_NAMES.length); changed(); }));
-            if (shown('line')) f.appendChild(btn('Show best line: ' + (settings.lineShown ? 'ON' : 'OFF'), settings.lineShown, () => { save('lineShown', !settings.lineShown); changed(); }));
-            if (shown('gambit')) {
-                f.appendChild(btn('Traps and gambits: ' + GAMBIT_NAMES[settings.gambit] + ' (tap to change)', settings.gambit > 0, () => { save('gambit', (settings.gambit + 1) % GAMBIT_NAMES.length); changed(); }));
-                if (settings.gambit > 0) {
-                    f.appendChild(btn('Opening: ' + (settings.gambitName || 'Any opening') + ' (tap to choose)', !!settings.gambitName, () => {
-                        pickingGambit = !pickingGambit;
-                        buildFeatures();
-                    }));
-                }
+            section('moves', [
+                shown('side') && item('side', 'My piece', {auto: 'Auto', w: 'White', b: 'Black'}[settings.side], false, 'select', next('side', ['auto', 'w', 'b'])),
+                shown('both') && item('both', 'Both sides', settings.both ? 'Shows every turn' : 'My turn only', !!settings.both, 'switch', flip('both')),
+                shown('auto') && item('auto', 'Auto move', settings.automove ? 'Plays my moves' : 'Off', settings.automove, 'switch', flip('automove')),
+                delay,
+                shown('smartclock') && item('smartclock', 'Smart Clock (risk)', 'Faster when my time is low', settings.smartClock, 'switch', flip('smartClock'))
+            ]);
+            section('board', [
+                shown('three') && item('three', 'Best / Mid / Worst boxes', 'Blue, yellow and red', settings.three, 'switch', flip('three')),
+                shown('block') && item('block', 'Block other squares', ['Off', 'On', 'Black'][settings.block], settings.block > 0, 'select', step('block', BLOCK_NAMES)),
+                shown('line') && item('line', 'Show best line', 'The next moves, as text', settings.lineShown, 'switch', flip('lineShown')),
+                shown('danger') && item('danger', 'Danger check', 'Warns about hanging pieces', settings.danger, 'switch', flip('danger')),
+                shown('opening') && item('opening', 'Show opening', 'Its name, from the book', settings.opening, 'switch', flip('opening')),
+                shown('openingplus') && item('openingplus', 'Opening + replies', 'With the two likely answers', settings.openingReplies, 'switch', flip('openingReplies')),
+                shown('arrows') && item('arrows', 'Hide the site arrows', 'Only my arrows on the board', settings.hideArrows, 'switch', flip('hideArrows'))
+            ]);
+            const how = shown('howto') && item('howto', 'How to use', 'What every button does', howOpen, 'go', () => { howOpen = !howOpen; buildFeatures(); });
+            if (how) {
+                how.classList.toggle('open', howOpen);
+                how.setAttribute('aria-expanded', String(howOpen));
             }
-            if (shown('arrows')) f.appendChild(btn('Hide the site arrows: ' + (settings.hideArrows ? 'ON' : 'OFF'), settings.hideArrows, () => { save('hideArrows', !settings.hideArrows); changed(); }));
-            const r5 = row(shown('sound') && btn('Turn sound: ' + (settings.sound ? 'ON' : 'OFF'), settings.sound, () => { save('sound', !settings.sound); changed(); }),
-                shown('opening') && btn('Show opening: ' + (settings.opening ? 'ON' : 'OFF'), settings.opening, () => { save('opening', !settings.opening); changed(); }));
-            if (r5) f.appendChild(r5);
-            const t1 = row(shown('danger') && btn('Danger check: ' + (settings.danger ? 'ON' : 'OFF'), settings.danger, () => { save('danger', !settings.danger); changed(); }));
-            if (t1) f.appendChild(t1);
-            const t2 = row(shown('safemove') && btn('Safe-Move mode: ' + (settings.safeMode ? 'ON' : 'OFF'), settings.safeMode, () => { save('safeMode', !settings.safeMode); changed(); }),
-                shown('openingplus') && btn('Opening + replies: ' + (settings.openingReplies ? 'ON' : 'OFF'), settings.openingReplies, () => { save('openingReplies', !settings.openingReplies); changed(); }));
-            if (t2) f.appendChild(t2);
-            const t3 = row(shown('smartclock') && btn('Smart Clock (risk): ' + (settings.smartClock ? 'ON' : 'OFF'), settings.smartClock, () => { save('smartClock', !settings.smartClock); changed(); }));
-            if (t3) f.appendChild(t3);
-            if (shown('brilliant')) f.appendChild(btn('Brilliant Mode: ' + (settings.brilliantMode ? 'ON' : 'OFF'), settings.brilliantMode, () => {
-                save('brilliantMode', !settings.brilliantMode);
-                if (settings.brilliantMode) save('trickyMode', false);
-                changed();
-            }));
-            if (shown('tricky')) f.appendChild(btn('Tricky Mode: ' + (settings.trickyMode ? 'ON' : 'OFF'), settings.trickyMode, () => {
-                save('trickyMode', !settings.trickyMode);
-                if (settings.trickyMode) save('brilliantMode', false);
-                changed();
-            }));
-            if (shown('device')) {
-                const dv = settings.deviceMode === 'auto' ? 'Auto (' + deviceKind() + ' layout)' : settings.deviceMode === 'mobile' ? 'Mobile' : 'PC / laptop';
-                f.appendChild(btn('Device: ' + dv + ' (tap to change)', settings.deviceMode !== 'auto', () => {
-                    save('deviceMode', DEVICE_MODES[(Math.max(0, DEVICE_MODES.indexOf(settings.deviceMode)) + 1) % DEVICE_MODES.length]);
-                    changed();
-                }));
-            }
-            if (shown('howto')) {
-                f.appendChild(btn('How to use', howOpen, () => { howOpen = !howOpen; buildFeatures(); }));
-                if (howOpen) f.appendChild(el('div', 'how', HOW_TO));
-            }
+            section('window', [
+                shown('sound') && item('sound', 'Turn sound', 'A short beep on my turn', settings.sound, 'switch', flip('sound')),
+                shown('device') && item('device', 'Device', settings.deviceMode === 'auto' ? 'Auto (' + deviceKind() + ' layout)' : settings.deviceMode === 'mobile' ? 'Mobile' : 'PC / laptop', settings.deviceMode !== 'auto', 'select', next('deviceMode', DEVICE_MODES)),
+                shown('hidedebug') && item('hidedebug', 'Hide debug', 'Engine and reader details', settings.hideDebug, 'switch', flip('hideDebug')),
+                how
+            ]);
+            if (how && howOpen) f.appendChild(el('div', 'how', HOW_TO));
         }
 
         api.ask = (text, yesLabel, onYes) => {
@@ -4801,36 +4858,22 @@
             const box = $('ask');
             box.textContent = '';
             if (!asking) return;
-            const d = el('div', 'ask');
+            const d = el('div', 'ask'), r = el('div', 'row');
             d.appendChild(el('div', 't', asking.text));
             const a = asking;
-            d.appendChild(row(btn(a.yesLabel, true, () => { asking = null; api.renderAsk(); a.onYes(); }), btn('No', false, () => { asking = null; api.renderAsk(); })));
+            r.append(btn(a.yesLabel, true, () => { asking = null; api.renderAsk(); a.onYes(); }), btn('No', false, () => { asking = null; api.renderAsk(); }));
+            d.appendChild(r);
             box.appendChild(d);
             if (settings.collapsed) { save('collapsed', false); api.refresh(); }
         };
-        api.setInfoLines = (lines) => {
-            const box = $('info');
-            if (!box) return;
-            const txt = (lines || []).filter(Boolean).join('\n');
-            if (txt) {
-                box.style.display = 'block';
-                box.textContent = txt;
-            } else {
-                box.style.display = 'none';
-                box.textContent = '';
-            }
-        };
-        api.setOpeningLine = (text) => {
-            const o = $('opening');
+        const setLine = (id, text) => {
+            const o = $(id);
             if (!o) return;
-            if (text) {
-                o.style.display = 'block';
-                o.textContent = text;
-            } else {
-                o.style.display = 'none';
-                o.textContent = '';
-            }
+            o.style.display = text ? 'block' : 'none';
+            o.textContent = text || '';
         };
+        api.setInfoLines = (lines) => setLine('info', (lines || []).filter(Boolean).join('\n'));
+        api.setOpeningLine = (text) => setLine('opening', text);
         api.setRatingLine = (rating, used) => {
             const r = $('rate');
             if (!shown('rating')) { r.style.display = 'none'; return; }
@@ -4841,17 +4884,23 @@
             r.textContent = 'Rating: you ' + (rating && rating.me ? rating.me : '?') + ' · opponent ' + (rating && rating.opp ? rating.opp : '?') + (have ? ' (read from the page)' : ' (not shown on this page)') +
                 '\nHuman-Like plays like: ' + (used || 'a default rating (1500)') + adapt;
         };
+        let lastMove = '';
         api.setStatus = (text, move, warn) => {
             const s = $('status');
             s.textContent = '';
-            if (move) s.appendChild(el('div', 'move', move));
+            if (move) s.appendChild(el('div', 'move' + (move !== lastMove ? ' swap' : ''), move));
+            lastMove = move || '';
             s.appendChild(el('div', warn ? 'warn' : '', text || ''));
+            $('dot').className = 'dot' + (warn ? ' careful' : move ? ' go' : /^(Thinking|Looking|Board found)/.test(text || '') ? ' busy' : '');
         };
         api.refresh = () => {
-            const card = $('card');
-            const mobile = deviceKind() === 'mobile';
-            if (card) card.classList.toggle('mobile', mobile);
-            $('body').style.display = settings.collapsed ? 'none' : 'flex';
+            $('card').classList.toggle('mobile', deviceKind() === 'mobile');
+            $('fold').classList.toggle('shut', settings.collapsed);
+            $('min').classList.toggle('shut', settings.collapsed);
+            $('min').title = settings.collapsed ? 'Open' : 'Collapse';
+            $('min').setAttribute('aria-label', $('min').title);
+            $('min').setAttribute('aria-expanded', String(!settings.collapsed));
+            $('gear').classList.toggle('on', settings.features);
             buildFeatures();
             const d = $('dbg');
             d.style.display = settings.hideDebug ? 'none' : 'block';
@@ -4865,15 +4914,16 @@
 
         function clampPos() {
             const w = window.innerWidth, h = window.innerHeight;
-            const x = settings.x === null ? Math.max(0, w - 316) : settings.x;
+            const x = settings.x === null ? Math.max(0, w - 336) : settings.x;
             host.style.left = Math.max(0, Math.min(w - 60, x)) + 'px';
             host.style.top = Math.max(0, Math.min(h - 40, settings.y)) + 'px';
         }
         let drag = null;
         const bar = $('drag');
         bar.addEventListener('pointerdown', (e) => {
-            if (window.__chApp || e.target.tagName === 'BUTTON') return;          // app mode: the app window is what moves
+            if (window.__chApp || e.target.closest('button')) return;          // app mode: the app window is what moves
             drag = {dx: e.clientX - host.offsetLeft, dy: e.clientY - host.offsetTop};
+            $('card').classList.add('held');
             bar.setPointerCapture(e.pointerId);
         });
         bar.addEventListener('pointermove', (e) => {
@@ -4881,13 +4931,16 @@
             host.style.left = e.clientX - drag.dx + 'px';
             host.style.top = e.clientY - drag.dy + 'px';
         });
-        bar.addEventListener('pointerup', () => {
+        const drop = () => {
             if (!drag) return;
             drag = null;
+            $('card').classList.remove('held');
             save('x', host.offsetLeft);
             save('y', host.offsetTop);
             clampPos();
-        });
+        };
+        bar.addEventListener('pointerup', drop);
+        bar.addEventListener('pointercancel', drop);
         $('min').addEventListener('click', () => { save('collapsed', !settings.collapsed); api.refresh(); });
         let pressTimer = 0, longPressed = false;
         const gear = $('gear');
@@ -4907,9 +4960,15 @@
         let closeArm = 0;
         $('close').addEventListener('click', () => {
             const b = $('close');
+            const face = (armed) => {
+                b.textContent = armed ? 'Close?' : '';
+                b.classList.toggle('arm', armed);
+                b.setAttribute('aria-label', armed ? 'Close? Tap again' : 'Close');
+                if (!armed) b.appendChild(icon('close', 16));
+            };
             if (!closeArm) {                                            // window.confirm() always answers "no" in app WebViews, so ask on the button itself
-                b.textContent = 'Close?';
-                closeArm = setTimeout(() => { closeArm = 0; b.textContent = '✕'; }, 2500);
+                face(true);
+                closeArm = setTimeout(() => { closeArm = 0; face(false); }, 2500);
                 return;
             }
             clearTimeout(closeArm);
@@ -4922,15 +4981,13 @@
             if (window.__chApp) {                                       // the APK / EXE floating window: the card is the whole window
                 if (!host.isConnected) document.body.appendChild(host);
                 host.style.position = 'static';
-                const st = document.createElement('style');
-                st.textContent = '.card{width:300px;background:#000;border:2px solid #ff7a00}.bar{background:#000}.bar b{color:#ff7a00}button.b{background:#000;border:1px solid #ff7a00;color:#ff7a00}' +
-                    'button.b.on{background:#ff7a00;color:#000}.move{color:#ff7a00}.body>*{flex-shrink:0}.body{max-height:' + window.__chApp.maxHeight() + 'px}';
-                if (!root.querySelector('style[data-app]')) { st.setAttribute('data-app', '1'); root.appendChild(st); }
-                api.refresh();
-                return;
+                $('card').classList.add('app');
+                $('body').style.maxHeight = window.__chApp.maxHeight() + 'px';
+            } else {
+                if (!host.isConnected) document.documentElement.appendChild(host);
+                clampPos();
             }
-            if (!host.isConnected) document.documentElement.appendChild(host);
-            clampPos();
+            applyTheme();
             api.refresh();
         };
         return api;
