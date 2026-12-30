@@ -2558,14 +2558,12 @@
         // hidden features: off by default and their buttons are not shown in the window
         tablebase: false, danger: false, safeMode: false, openingReplies: false, oppProfile: false, smartClock: false, brilliantMode: false, trickyMode: false, superHuman: false, trickStats: null, evalBar: false,
         siteAdapters: false, coachNotes: false,
-        hideDebug: true, x: null, y: 60, theme: 'auto', collapsed: false, features: true, shown: {}
+        hideDebug: true, x: null, y: 60, lift: 0, theme: 'auto', tab: 'engine', collapsed: false, features: true, shown: {}
     };
     const THINK_MS = [250, 1000, 3000, 8000];
     const THINK_NAMES = ['Instant', 'Fast', 'Normal', 'Deep'];
-    const BLOCK_NAMES = ['OFF', 'On', 'Black'];
     const GAMBIT_NAMES = ['OFF', 'Traps'];
     const RATING_CYCLE = ['auto', '800', '1200', '1600', '2000', '2400'];
-    const DEVICE_MODES = ['auto', 'pc', 'mobile'];
     const SF_NAME = 'Stockfish 19', SF_FULL_NAME = 'Stockfish 19 (full)', PAT_NAME = 'Patricia 5.1';
     const SF_FILES = [                                                 // unpkg first: jsDelivr refuses the npm stockfish package (over its 150 MB package size limit)
         ['https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.js', 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.wasm'],
@@ -3665,7 +3663,6 @@
         fold: 'M5 7.2L9 11.2l4-4',
         close: 'M5 5l8 8M13 5l-8 8',
         go: 'M7.2 4.8L11.4 9l-4.2 4.2',
-        select: 'M6.2 7L9 4.2 11.8 7M6.2 11L9 13.8l2.8-2.8',
         check: 'M4.2 9.4l3.2 3.2 6.4-7',
         light: 'M14.3 9h1.2M12.75 12.75l.85.85M9 14.3v1.2M5.25 12.75l-.85.85M3.7 9H2.5M5.25 5.25l-.85-.85M9 3.7V2.5M12.75 5.25l.85-.85|' + ring(9, 9, 2.8),
         dark: '|M14.4 10.6A5.8 5.8 0 0 1 7.4 3.6a5.8 5.8 0 1 0 7 7z',
@@ -3681,6 +3678,7 @@
         if (solid) svgEl('path', {d: solid, fill: 'currentColor', 'stroke-width': 1}, s);
         return s;
     };
+
 
     const overlay = (() => {
         const host = document.createElement('div');
@@ -4583,13 +4581,13 @@
         ['smartclock', 'Smart Clock (risk)'], ['superhuman', 'SuperHuman-like'], ['brilliant', 'Brilliant Mode'], ['tricky', 'Tricky Mode'],
         ['device', 'Device (PC / Mobile)'], ['howto', 'How to use']
     ];
-    const HOW_TO = 'The window opens by itself when a chess board is on the page. Scroll this window if it is long.\n\n' +
+    const HOW_TO = 'The window opens by itself when a chess board is on the page. Drag it by its title. Folded, the title still says the move.\n\n' +
         '• It reads the board, whose turn it is, the ratings and the clocks from the page. On YOUR turn the boxes and the arrow show the move; after you play it waits for your opponent.\n' +
         '• Blue = the best move, yellow = a middle move, red = the worst move. Each box has its win chance (or M3 = mate in 3).\n' +
         '• Engine: Stockfish 19 (normal) or Patricia 5.1 (Aggressive: attacks and checks, but only when Stockfish rates the move safe). The best move comes from a deep narrow search, close moves are checked deeper and the Best / Mid / Worst boxes come from a separate short wide pass. The line "Engine: ... depth ... nodes" shows the real search.\n' +
         '• Human-Like OFF: the real engine move, full strength. ON: a Stockfish-guided human of your rating. When the opponent\'s rating on the page is higher than yours it plays just below the opponent (enemy 2500, you 2000 = plays like 2450). The accuracy of the whole game stays between 70 and 85 %.\n' +
         '• Traps and gambits: Traps = sound moves from a book that set traps. Every book move is checked by the live engine first. "Opening" picks one opening from the book.\n' +
-        '• Block other squares (On or Black): while moves are shown, every square except the box squares is covered and cannot be touched, so you cannot misclick. A piece dropped on a covered square goes back to where it came from, and the cover stays however often you try. It is gone only when you play one of the shown moves. Turn the button OFF, or press Alt+H, to free the board. (Lichess ignores moves that a script sends, so there the piece may not go back by itself.)\n' +
+        '• Block other squares (Dim or Black): while moves are shown, every square except the box squares is covered and cannot be touched, so you cannot misclick. A piece dropped on a covered square goes back to where it came from, and the cover stays however often you try. It is gone only when you play one of the shown moves. Turn the button OFF, or press Alt+H, to free the board. (Lichess ignores moves that a script sends, so there the piece may not go back by itself.)\n' +
         '• Auto move: plays the suggested move on the board by itself, on any page with a board. It detects the website (chess.com, lichess.org or another chess site) and moves the piece the way that site accepts it (the board\'s own move on chess.com, the page\'s own connection on Lichess, mouse / pointer / touch events elsewhere). Tap the button to turn it ON or OFF; the switch is remembered on this browser.\n' +
         '• Auto move delay: type it in the box. "Human" plays like a person: the timing works like Smart Clock (risk) but varies every move, thinks longer on hard/dangerous positions, is quick on easy or obvious moves and plays at bullet pace when the clock is low. A time like "1s" or "0.5s" (or "300ms") is exact: the search is fitted inside it and the move is played exactly then. "0" or blank means no delay.\n' +
         '• Turn sound: a short two-tone beep when it becomes your turn (tap to turn it ON or OFF).\n' +
@@ -4615,10 +4613,10 @@
         root.innerHTML = '<style>' +
             ':host{all:initial}*{box-sizing:border-box}' +
             '.card{--surface:#f2f2f2;--surface-hover:#ebebeb;--raised:#fff;--control:#ececec;--control-hover:#e4e4e4;--text:#171717;--text2:#6b6b6b;--text3:#6e6e6e;--line:rgba(0,0,0,.07);--off:#d4d4d4;--btn:#171717;--btn-hover:#333;--btn-fg:#fbfbfb;' +
-            '--good:#16a34a;--warn:#946200;--tray:0 0 0 1px rgba(0,0,0,.06),0 1px 2px -1px rgba(0,0,0,.06),0 2px 4px 0 rgba(0,0,0,.04);--pop:0 0 0 1px rgba(0,0,0,.06),0 4px 8px -2px rgba(0,0,0,.06),0 12px 24px -4px rgba(0,0,0,.08);--lift:0 0 0 1px rgba(0,0,0,.08),0 8px 16px -4px rgba(0,0,0,.1),0 24px 48px -8px rgba(0,0,0,.18);--ease:cubic-bezier(.23,1,.32,1);' +
-            'font:400 13px/1.5 "' + FONT_NAME + '",system-ui,arial,sans-serif;color:var(--text2);background:var(--raised);border-radius:20px;width:min(320px,94vw);box-shadow:var(--pop);overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;transition:background-color .22s ease-out,box-shadow .2s var(--ease);animation:in .26s var(--ease) both}' +
+            '--thumb:#fff;--good:#16a34a;--warn:#946200;--tray:0 0 0 1px rgba(0,0,0,.06),0 1px 2px -1px rgba(0,0,0,.06),0 2px 4px 0 rgba(0,0,0,.04);--pop:0 0 0 1px rgba(0,0,0,.06),0 4px 8px -2px rgba(0,0,0,.06),0 12px 24px -4px rgba(0,0,0,.08);--lift:0 0 0 1px rgba(0,0,0,.08),0 8px 16px -4px rgba(0,0,0,.1),0 24px 48px -8px rgba(0,0,0,.18);--ease:cubic-bezier(.23,1,.32,1);' +
+            'font:400 13px/1.5 "' + FONT_NAME + '",system-ui,arial,sans-serif;color:var(--text2);background:var(--raised);border-radius:20px;width:320px;max-width:94vw;box-shadow:var(--pop);overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;transition:background-color .22s ease-out,box-shadow .2s var(--ease);animation:in .26s var(--ease) both}' +
             '.card.dark{--surface:#2e2e2e;--surface-hover:#353535;--raised:#262626;--control:#333;--control-hover:#3c3c3c;--text:#f2f2f2;--text2:#a3a3a3;--text3:#9c9c9c;--line:rgba(255,255,255,.07);--off:#4a4a4a;--btn:#f2f2f2;--btn-hover:#dcdcdc;--btn-fg:#1a1a1a;' +
-            '--good:#3fcf6e;--warn:#e3b341;--tray:0 0 0 1px rgba(255,255,255,.07);--pop:0 0 0 1px rgba(255,255,255,.08),0 16px 40px -12px rgba(0,0,0,.6);--lift:0 0 0 1px rgba(255,255,255,.12),0 24px 56px -12px rgba(0,0,0,.75)}' +
+            '--thumb:#454545;--good:#3fcf6e;--warn:#e3b341;--tray:0 0 0 1px rgba(255,255,255,.07);--pop:0 0 0 1px rgba(255,255,255,.08),0 16px 40px -12px rgba(0,0,0,.6);--lift:0 0 0 1px rgba(255,255,255,.12),0 24px 56px -12px rgba(0,0,0,.75)}' +
             '.card.held{box-shadow:var(--lift)}' +
             '@keyframes in{0%{opacity:0;filter:blur(4px);transform:translateY(10px)}}' +
             '@keyframes swap{0%{opacity:0;filter:blur(3px);transform:translateY(2px)}}' +
@@ -4636,14 +4634,18 @@
             '#min svg{transition:transform .24s var(--ease)}#min.shut svg{transform:rotate(-90deg)}' +
             // the part that folds away
             '.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--ease)}.fold.shut{grid-template-rows:0fr}.clip{min-height:0;overflow:hidden;transition:visibility .24s}.shut .clip{visibility:hidden}' +
-            '.body{padding:0 6px 8px;display:flex;flex-direction:column;gap:6px;max-height:min(76vh,640px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--off) transparent}.body>*{flex-shrink:0}' +
+            '.body{padding:0 6px 8px;max-height:var(--room,76vh);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--off) transparent}.live{display:flex;flex-direction:column;gap:6px}' +
             '.now{display:flex;gap:10px;background:var(--surface);border-radius:14px;padding:10px 12px}.status{flex:1;min-width:0;min-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}' +
-            '.move{font-weight:500;color:var(--text);font-size:15px;line-height:1.35;letter-spacing:-.01em;margin-bottom:3px}.swap{animation:swap .24s var(--ease) both}.warn{color:var(--warn)}' +
-            '.dot{position:relative;flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--off);transition:background-color .2s var(--ease)}.dot.go{background:var(--good)}.dot.careful{background:var(--warn)}.dot.busy{background:var(--text3);animation:busy 1.2s ease-in-out infinite}' +
+            '.move{font-weight:500;color:var(--text);font-size:17px;line-height:1.3;letter-spacing:-.015em;margin-bottom:4px}.k{color:var(--text3)}.v{color:var(--text)}.small{font-size:12px;color:var(--text3)}.swap{animation:swap .24s var(--ease) both}.warn{color:var(--warn)}' +
+            '.dot{position:relative;flex:none;width:8px;height:8px;margin-top:7px;border-radius:50%;background:var(--off);transition:background-color .2s var(--ease)}.dot.go{background:var(--good)}.dot.careful{background:var(--warn)}.dot.busy{background:var(--text3);animation:busy 1.2s ease-in-out infinite}' +
             '.dot.go::after{content:"";position:absolute;inset:-1px;border-radius:50%;background:inherit;opacity:.6;animation:ping 1s cubic-bezier(0,0,.2,1) infinite}' +
             '.dbg,.opening,.rate{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--text3);padding:0 12px}.opening{color:var(--text)}.dbg{font-size:11px;font-variant-numeric:tabular-nums}' +
             // the rows
-            '#feat{display:flex;flex-direction:column}.head{display:flex;gap:7px;padding:12px 8px 5px;font-size:12.5px;color:var(--text3);font-variant-numeric:tabular-nums}.head i{font-style:normal;opacity:.55}' +
+            '.tabs{position:sticky;top:0;z-index:1;padding:8px 0 6px;background:var(--raised);transition:background-color .22s ease-out}.tabs[hidden]{display:none}#feat{display:flex;flex-direction:column}#feat .rate{padding:0 8px 8px 49px}' +
+            // equal columns with one sliding thumb: the tabs, and every setting with a few values
+            '.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:12px;background:var(--surface)}.seg::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--n));border-radius:9px;background:var(--thumb);box-shadow:var(--tray);transform:translateX(calc(100%*var(--i)));transition:transform .24s var(--ease)}' +
+            '.seg button{position:relative;min-height:28px;padding:0 2px;border-radius:9px;font-size:12.5px;font-weight:500;line-height:28px;text-align:center;white-space:nowrap;color:var(--text2);transition:color .15s var(--ease),transform .15s var(--ease)}.seg button.on{color:var(--text)}.seg button:active{transform:scale(.96)}' +
+            '.pick{padding-bottom:8px}.pick .seg{margin:2px 4px 0}.pick .b{min-height:42px}' +
             '.b{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:6px 10px 6px 6px;border-radius:14px;text-align:left;transition:background-color .1s var(--ease),transform .15s var(--ease)}button.b:active{transform:scale(.985)}' +
             '.tile{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--control);color:var(--text2);transition:background-color .2s var(--ease),color .2s var(--ease)}.b.on .tile{background:var(--btn);color:var(--btn-fg)}' +
             '.tx{flex:1;min-width:0;line-height:1.3}.t,.s{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t{font-size:14px;color:var(--text)}.s{font-size:12px;color:var(--text3)}.end{color:var(--text3);transition:color .15s var(--ease),transform .2s var(--ease)}.b.open .end{transform:rotate(90deg)}' +
@@ -4654,13 +4656,20 @@
             '.btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:6px 14px;border-radius:12px;font-size:13px;font-weight:500;line-height:1.3;text-align:center;background:var(--control);color:var(--text);transition:background-color .15s var(--ease),transform .15s var(--ease)}.btn:active{transform:scale(.96)}.btn.on{background:var(--btn);color:var(--btn-fg)}.btn.wide{margin:8px 6px 2px}.btn:focus-visible{outline-offset:2px}' +
             '.row{display:flex;gap:8px}.ask{display:flex;flex-direction:column;gap:12px;margin:2px;padding:12px;border-radius:14px;background:var(--raised);box-shadow:var(--tray);animation:in .24s var(--ease) both}.ask .t{white-space:pre-wrap;font-size:12.5px;color:var(--text2)}' +
             '.note{padding:8px 8px 6px;font-size:12.5px;color:var(--text3)}.how{white-space:pre-wrap;margin:4px 2px 0;padding:12px;border-radius:14px;background:var(--surface);font-size:12.5px;max-height:280px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--off) transparent;animation:swap .24s var(--ease) both}' +
-            '@media(hover:hover){.bar button:hover{background:var(--control);color:var(--text)}.bar button.arm:hover{background:var(--btn-hover);color:var(--btn-fg)}button.b:hover{background:var(--surface)}button.b:hover .end{color:var(--text)}.btn:hover{background:var(--control-hover)}.btn.on:hover{background:var(--btn-hover)}}' +
+            '@media(hover:hover){.bar button:hover{background:var(--control);color:var(--text)}.bar button.arm:hover{background:var(--btn-hover);color:var(--btn-fg)}button.b:hover{background:var(--surface)}button.b:hover .end,.seg button:hover{color:var(--text)}.btn:hover{background:var(--control-hover)}.btn.on:hover{background:var(--btn-hover)}}' +
             '.card.mobile .b{min-height:52px}.card.mobile .tile{width:36px;height:36px;border-radius:10px}.card.mobile .t{font-size:15px}.card.mobile .s{font-size:12.5px}.card.mobile .btn{min-height:42px}.card.mobile .ask .t{font-size:13px}.card.mobile .bar button{min-width:36px;height:36px}.card.mobile input{height:36px;font-size:16px}' +
-            '.card.app{width:100%;border-radius:0;box-shadow:none;animation:none}.app .bar{cursor:default}.app .fold,.app .clip{transition:none}' +          // the apps' window is the frame, and it is resized to fit: no height animation
+            '.card.mobile .seg button{min-height:36px;line-height:36px;font-size:13px}' +
+            // a phone: a sheet over the bottom of the page, as wide as the page, so the board above it stays visible
+            '.card.sheet{width:calc(100vw - 16px);max-width:none}.sheet #min.shut svg{transform:rotate(180deg)}.mobile .tech{display:none}' +
+            '.card.app{width:100%;max-width:none;border-radius:0;box-shadow:none;animation:none}.app .bar{cursor:default}.app .fold,.app .clip{transition:none}' +          // the apps' window is the frame, and it is resized to fit: no height animation
+            // the Windows app: the card fills its window at any size, in two columns when there is room
+            ':host(.fill){display:flex;flex:1;min-height:0}.fill{display:flex;flex-direction:column}.fill .fold{flex:1;min-height:0}.fill .clip{height:100%}.fill .body{height:100%;max-height:none}.fill #min{display:none}' +
+            '@media(min-width:680px){.fill .body{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;padding:0 12px 12px}.fill .live{position:sticky;top:0}.fill .tabs{padding-top:0}}' +
             '@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition-duration:.01ms!important}}' +
             '</style>' +
             '<div class="card" id="card"><div class="bar" id="drag"><svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="' + MARK + '"/></svg><b id="title">Chess Helper</b><button id="theme"></button><button id="gear" title="Tap: hide / show the buttons. Long-press: choose the buttons" aria-label="Buttons"></button><button id="min"></button><button id="close" title="Close" aria-label="Close"></button></div>' +
-            '<div class="fold" id="fold"><div class="clip"><div class="body" id="body"><div class="now"><span class="dot busy" id="dot"></span><div class="status" id="status">Looking for a chess board…</div></div><div class="opening" id="opening" style="display:none"></div><div class="opening" id="info" style="display:none"></div><div id="ask"></div><div class="rate" id="rate" style="display:none"></div><div class="dbg" id="dbg"></div><div id="feat"></div></div></div></div></div>';
+            '<div class="fold" id="fold"><div class="clip"><div class="body" id="body"><div class="live"><div class="now"><span class="dot busy" id="dot"></span><div class="status" id="status">Looking for a chess board…</div></div><div class="opening" id="opening" style="display:none"></div><div class="opening" id="info" style="display:none"></div><div id="ask"></div><div class="dbg" id="dbg"></div></div>' +
+            '<div><nav class="tabs" id="tabs" aria-label="Settings"></nav><div id="feat"></div></div></div></div></div></div>';
         const $ = (id) => root.getElementById(id);
         const el = (tag, cls, text) => {
             const e = document.createElement(tag);
@@ -4668,6 +4677,8 @@
             if (text !== undefined) e.textContent = text;
             return e;
         };
+        const rate = el('div', 'rate');                     // stays the same element while the rows around it are built again
+        rate.id = 'rate';
         for (const id of ['gear', 'min', 'close']) $(id).appendChild(icon(id === 'min' ? 'fold' : id, 16));
         const api = {host, onChange() {}, onClose() {}, debugLines: [], engineInfo: () => ''};
         const shown = (k) => settings.shown[k] !== false && !(window.__chApp && (k === 'device' || k === 'arrows'));   // app mode: no page to adapt to
@@ -4697,9 +4708,9 @@
         };
         const was = {};                                     // what every row showed before: the list is built again after a tap, and the change is animated from here
         let later = [];
-        /** One row: icon, name, value. kind: 'switch', 'select' (a tap goes to the next value), 'go' (opens something), 'check' (one of a list). */
+        /** One row: icon, name, value. kind: 'switch', 'go' (opens something), 'check' (one of a list). */
         const item = (key, name, value, on, kind, fn, iconName) => {
-            const b = el(fn ? 'button' : 'label', 'b'), old = was[key] || {on, value};
+            const b = el(fn ? 'button' : key === 'delay' ? 'label' : 'div', 'b'), old = was[key] || {on, value};
             const tile = el('span', 'tile'), tx = el('span', 'tx'), s = el('span', 's', value);
             tile.appendChild(icon(iconName || key));
             tx.append(el('span', 't', name), el('span', 'sr', ': '), s);
@@ -4721,6 +4732,30 @@
             if (fn) b.addEventListener('click', fn);
             return b;
         };
+        /** Two to six values side by side: every value is one tap away. options: [value, label]. */
+        const segments = (key, options, current, fn) => {
+            const seg = el('div', 'seg'), at = Math.max(0, options.findIndex((o) => o[0] === current)), from = was[key] === undefined ? at : was[key];
+            seg.style.setProperty('--n', options.length);
+            seg.style.setProperty('--i', from);
+            if (from !== at) later.push(() => seg.style.setProperty('--i', at));
+            was[key] = at;
+            options.forEach(([value, label], i) => {
+                const b = el('button', i === at ? 'on' : '', label);
+                b.setAttribute('aria-pressed', String(i === at));
+                b.dataset.k = key + i;
+                b.addEventListener('click', () => { if (i !== at) fn(value); });
+                seg.appendChild(b);
+            });
+            return seg;
+        };
+        const choice = (key, name, about, options, current, k) => {
+            const d = el('div', 'pick'), seg = segments('seg-' + key, options, current, (v) => { save(k, v); changed(); });
+            d.setAttribute('role', 'group');
+            d.setAttribute('aria-label', name);
+            const row = item(key, name, about, false, '', null);
+            d.append(row, seg);
+            return d;
+        };
         const changed = () => {
             api.refresh();
             api.onChange();
@@ -4729,19 +4764,20 @@
 
         function buildFeatures() {
             const f = $('feat'), had = root.activeElement && root.activeElement.dataset ? root.activeElement.dataset.k : '';
-            f.textContent = '';
+            f.textContent = $('tabs').textContent = '';
             later = [];
+            $('tabs').hidden = !settings.features || choosing || pickingGambit;
             fillFeatures(f);
             if (later.length) {
                 void f.offsetWidth;                         // the old state is laid out first, so that the change is animated
                 for (const go of later) go();
             }
-            const again = had && [...f.querySelectorAll('button.b')].find((b) => b.dataset.k === had);
+            const again = had && [...root.querySelectorAll('button[data-k]')].find((b) => b.dataset.k === had);
             if (again) again.focus({preventScroll: true});
         }
         function fillFeatures(f) {
             if (choosing) {
-                f.appendChild(el('div', 'note', 'Choose the buttons that are shown:'));
+                f.appendChild(el('div', 'note', 'Choose the settings that are shown:'));
                 for (const [k, name] of FEATURES) {
                     f.appendChild(item('show-' + k, name, shown(k) ? 'Shown' : 'Hidden', shown(k), 'switch', () => {
                         const m = Object.assign({}, settings.shown);
@@ -4771,21 +4807,15 @@
                 return;
             }
             if (!settings.features) return;
-            const section = (title, items) => {
-                const list = items.filter(Boolean);
-                if (!list.length) return;
-                const h = el('div', 'head', title);
-                h.append(el('i', '', '/'), String(list.length).padStart(2, '0'));
-                f.append(h, ...list);
-            };
-            const next = (k, list) => () => { save(k, list[(list.indexOf(settings[k]) + 1) % list.length]); changed(); };
-            const step = (k, names) => () => { save(k, (settings[k] + 1) % names.length); changed(); };
+            const sections = [];
+            const section = (title, items) => { if (items.some(Boolean)) sections.push([title, items.filter(Boolean)]); };
 
             section('engine', [
                 shown('power') && item('power', 'Helper', settings.enabled ? 'On' : 'Off', settings.enabled, 'switch', flip('enabled')),
-                shown('engine') && item('engine', 'Engine', settings.aggressive ? 'Aggressive - Patricia 5.1' : 'Normal - Stockfish 19', settings.aggressive, 'select', flip('aggressive')),
-                shown('think') && item('think', 'Think time', THINK_NAMES[settings.thinkLevel], false, 'select', step('thinkLevel', THINK_NAMES)),
-                shown('rating') && item('rating', 'Rating', settings.rating === 'auto' ? 'Auto (read from the page)' : settings.rating + ' (set by hand)', settings.rating !== 'auto', 'select', next('rating', RATING_CYCLE)),
+                shown('engine') && choice('engine', 'Engine', settings.aggressive ? 'Attacks, but only with safe moves' : 'The strongest move', [[false, 'Stockfish 19'], [true, 'Patricia 5.1']], !!settings.aggressive, 'aggressive'),
+                shown('think') && choice('think', 'Think time', 'Longer finds better moves', THINK_NAMES.map((n, i) => [i, n]), settings.thinkLevel, 'thinkLevel'),
+                shown('rating') && choice('rating', 'Rating', settings.rating === 'auto' ? 'Read from the page' : 'Set by hand', RATING_CYCLE.map((r) => [r, r === 'auto' ? 'Auto' : r]), settings.rating, 'rating'),
+                shown('rating') && rate,
                 shown('mate') && item('mate', 'Fast Checkmate 100%', 'Plays the shortest forced mate', settings.fastMate, 'switch', flip('fastMate')),
                 shown('draws') && item('draws', 'Avoid draws', 'Does not repeat a position', settings.avoidDraws, 'switch', flip('avoidDraws'))
             ]);
@@ -4794,7 +4824,7 @@
                 shown('superhuman') && item('superhuman', 'SuperHuman-like', 'Blunders on purpose', settings.superHuman, 'switch', flip('superHuman', () => { if (settings.superHuman) save('human', false); })),
                 shown('brilliant') && item('brilliant', 'Brilliant Mode', 'Looks for sound sacrifices', settings.brilliantMode, 'switch', flip('brilliantMode', () => { if (settings.brilliantMode) save('trickyMode', false); })),
                 shown('tricky') && item('tricky', 'Tricky Mode', 'Baits a natural mistake', settings.trickyMode, 'switch', flip('trickyMode', () => { if (settings.trickyMode) save('brilliantMode', false); })),
-                shown('gambit') && item('gambit', 'Traps and gambits', GAMBIT_NAMES[settings.gambit], settings.gambit > 0, 'select', step('gambit', GAMBIT_NAMES)),
+                shown('gambit') && item('gambit', 'Traps and gambits', 'Traps from the opening book', settings.gambit > 0, 'switch', () => { save('gambit', settings.gambit ? 0 : 1); changed(); }),
                 shown('gambit') && settings.gambit > 0 && item('openingpick', 'Opening', settings.gambitName || 'Any opening', !!settings.gambitName, 'go', () => { pickingGambit = true; buildFeatures(); }),
                 shown('safemove') && item('safemove', 'Safe-Move mode', 'Lowest risk when I am ahead', settings.safeMode, 'switch', flip('safeMode'))
             ]);
@@ -4816,7 +4846,7 @@
                 delay.appendChild(inp);
             }
             section('moves', [
-                shown('side') && item('side', 'My piece', {auto: 'Auto', w: 'White', b: 'Black'}[settings.side], false, 'select', next('side', ['auto', 'w', 'b'])),
+                shown('side') && choice('side', 'My piece', 'Auto: the side at the bottom', [['auto', 'Auto'], ['w', 'White'], ['b', 'Black']], settings.side, 'side'),
                 shown('both') && item('both', 'Both sides', settings.both ? 'Shows every turn' : 'My turn only', !!settings.both, 'switch', flip('both')),
                 shown('auto') && item('auto', 'Auto move', settings.automove ? 'Plays my moves' : 'Off', settings.automove, 'switch', flip('automove')),
                 delay,
@@ -4824,7 +4854,7 @@
             ]);
             section('board', [
                 shown('three') && item('three', 'Best / Mid / Worst boxes', 'Blue, yellow and red', settings.three, 'switch', flip('three')),
-                shown('block') && item('block', 'Block other squares', ['Off', 'On', 'Black'][settings.block], settings.block > 0, 'select', step('block', BLOCK_NAMES)),
+                shown('block') && choice('block', 'Block other squares', 'Only the shown moves can be tapped', [[0, 'Off'], [1, 'Dim'], [2, 'Black']], settings.block, 'block'),
                 shown('line') && item('line', 'Show best line', 'The next moves, as text', settings.lineShown, 'switch', flip('lineShown')),
                 shown('danger') && item('danger', 'Danger check', 'Warns about hanging pieces', settings.danger, 'switch', flip('danger')),
                 shown('opening') && item('opening', 'Show opening', 'Its name, from the book', settings.opening, 'switch', flip('opening')),
@@ -4838,11 +4868,20 @@
             }
             section('window', [
                 shown('sound') && item('sound', 'Turn sound', 'A short beep on my turn', settings.sound, 'switch', flip('sound')),
-                shown('device') && item('device', 'Device', settings.deviceMode === 'auto' ? 'Auto (' + deviceKind() + ' layout)' : settings.deviceMode === 'mobile' ? 'Mobile' : 'PC / laptop', settings.deviceMode !== 'auto', 'select', next('deviceMode', DEVICE_MODES)),
+                shown('device') && choice('device', 'Device', 'Bigger buttons on a phone', [['auto', 'Auto'], ['pc', 'PC'], ['mobile', 'Phone']], settings.deviceMode, 'deviceMode'),
                 shown('hidedebug') && item('hidedebug', 'Hide debug', 'Engine and reader details', settings.hideDebug, 'switch', flip('hideDebug')),
-                how
+                item('gear', 'Choose settings', 'Hide the ones I never use', false, 'go', () => { choosing = true; buildFeatures(); }),
+                how,
+                how && howOpen && el('div', 'how', HOW_TO)
             ]);
-            if (how && howOpen) f.appendChild(el('div', 'how', HOW_TO));
+            const now = sections.find(([t]) => t === settings.tab) || sections[0];
+            $('tabs').appendChild(segments('tab', sections.map(([t]) => [t, t[0].toUpperCase() + t.slice(1)]), now[0], (t) => { save('tab', t); $('body').scrollTop = 0; buildFeatures(); }));
+            for (const [t, items] of sections) {            // the other tabs are built too, only hidden
+                const d = el('div');
+                d.hidden = t !== now[0];
+                d.append(...items);
+                f.appendChild(d);
+            }
         }
 
         api.ask = (text, yesLabel, onYes) => {
@@ -4875,9 +4914,7 @@
         api.setInfoLines = (lines) => setLine('info', (lines || []).filter(Boolean).join('\n'));
         api.setOpeningLine = (text) => setLine('opening', text);
         api.setRatingLine = (rating, used) => {
-            const r = $('rate');
-            if (!shown('rating')) { r.style.display = 'none'; return; }
-            r.style.display = 'block';
+            const r = rate;
             const have = rating && (rating.me || rating.opp);
             const usedN = Number(used) || 0;
             const adapt = have && rating.opp && rating.me && rating.opp > rating.me && usedN > rating.me ? ' (just below the higher-rated opponent)' : '';
@@ -4885,12 +4922,21 @@
                 '\nHuman-Like plays like: ' + (used || 'a default rating (1500)') + adapt;
         };
         let lastMove = '';
+        const title = () => { $('title').textContent = settings.collapsed && lastMove ? lastMove.replace(/^Move the /, '') : 'Chess Helper'; };      // folded, the title bar still says the move
         api.setStatus = (text, move, warn) => {
             const s = $('status');
             s.textContent = '';
             if (move) s.appendChild(el('div', 'move' + (move !== lastMove ? ' swap' : ''), move));
             lastMove = move || '';
-            s.appendChild(el('div', warn ? 'warn' : '', text || ''));
+            for (const line of (text || '').split('\n')) {
+                const kv = !warn && /^(Eval|Engine:|Line:) (.*)$/.exec(line);
+                const d = el('div', warn ? 'warn' : /^\(/.test(line) ? 'small' : '', kv ? '' : line);
+                if (kv) d.append(el('span', 'k', kv[1] + ' '), el('span', 'v', kv[2]));
+                if (kv && kv[1] !== 'Eval') d.className = 'small';
+                if (/^(Engine:|\()/.test(line)) d.classList.add('tech');
+                s.appendChild(d);
+            }
+            title();
             $('dot').className = 'dot' + (warn ? ' careful' : move ? ' go' : /^(Thinking|Looking|Board found)/.test(text || '') ? ' busy' : '');
         };
         api.refresh = () => {
@@ -4901,6 +4947,7 @@
             $('min').setAttribute('aria-label', $('min').title);
             $('min').setAttribute('aria-expanded', String(!settings.collapsed));
             $('gear').classList.toggle('on', settings.features);
+            title();
             buildFeatures();
             const d = $('dbg');
             d.style.display = settings.hideDebug ? 'none' : 'block';
@@ -4912,36 +4959,60 @@
             if (!settings.hideDebug) d.textContent = lines.join('\n');
         };
 
+        const sheet = () => !window.__chApp && window.innerWidth <= 560;
+        /** Keeps the window on the page, and its height inside what is left of it. */
         function clampPos() {
-            const w = window.innerWidth, h = window.innerHeight;
-            const x = settings.x === null ? Math.max(0, w - 336) : settings.x;
-            host.style.left = Math.max(0, Math.min(w - 60, x)) + 'px';
-            host.style.top = Math.max(0, Math.min(h - 40, settings.y)) + 'px';
+            if (window.__chApp) return;
+            const w = window.innerWidth, h = window.innerHeight, c = $('card'), bar = 50;
+            c.classList.toggle('sheet', sheet());
+            let room;
+            if (sheet()) {
+                const lift = Math.max(0, Math.min(h - 260, settings.lift));
+                Object.assign(host.style, {left: '8px', top: 'auto', bottom: 'calc(' + (lift + 8) + 'px + env(safe-area-inset-bottom, 0px))'});
+                room = Math.min(h * 0.42, h - lift - bar - 24);
+            } else {
+                const x = settings.x === null ? w - 336 : settings.x, y = Math.max(8, Math.min(h - (settings.collapsed ? bar + 8 : Math.min(h - 16, 360)), settings.y));
+                Object.assign(host.style, {left: Math.max(8, Math.min(w - 328, x)) + 'px', top: y + 'px', bottom: 'auto'});
+                room = Math.min(640, h - y - bar - 8);
+            }
+            c.style.setProperty('--room', Math.max(160, Math.round(room)) + 'px');
         }
         let drag = null;
         const bar = $('drag');
         bar.addEventListener('pointerdown', (e) => {
             if (window.__chApp || e.target.closest('button')) return;          // app mode: the app window is what moves
-            drag = {dx: e.clientX - host.offsetLeft, dy: e.clientY - host.offsetTop};
+            drag = {dx: e.clientX - host.offsetLeft, dy: e.clientY - host.offsetTop, y: e.clientY, lift: settings.lift};
             $('card').classList.add('held');
             bar.setPointerCapture(e.pointerId);
         });
         bar.addEventListener('pointermove', (e) => {
             if (!drag) return;
+            if (sheet()) {
+                drag.lift = settings.lift + drag.y - e.clientY;
+                host.style.bottom = drag.lift + 8 + 'px';
+                return;
+            }
             host.style.left = e.clientX - drag.dx + 'px';
             host.style.top = e.clientY - drag.dy + 'px';
         });
         const drop = () => {
             if (!drag) return;
+            const {lift} = drag;
             drag = null;
             $('card').classList.remove('held');
-            save('x', host.offsetLeft);
-            save('y', host.offsetTop);
+            if (sheet()) {
+                if (lift < -40) save('collapsed', true);        // pulled down past the edge: folded
+                save('lift', Math.max(0, Math.min(window.innerHeight - 260, lift)));
+                api.refresh();
+            } else {
+                save('x', host.offsetLeft);
+                save('y', host.offsetTop);
+            }
             clampPos();
         };
         bar.addEventListener('pointerup', drop);
         bar.addEventListener('pointercancel', drop);
-        $('min').addEventListener('click', () => { save('collapsed', !settings.collapsed); api.refresh(); });
+        $('min').addEventListener('click', () => { save('collapsed', !settings.collapsed); api.refresh(); clampPos(); });
         let pressTimer = 0, longPressed = false;
         const gear = $('gear');
         gear.addEventListener('pointerdown', () => {
@@ -4982,7 +5053,9 @@
                 if (!host.isConnected) document.body.appendChild(host);
                 host.style.position = 'static';
                 $('card').classList.add('app');
-                $('body').style.maxHeight = window.__chApp.maxHeight() + 'px';
+                const fit = () => $('card').style.setProperty('--room', window.__chApp.maxHeight() + 'px');
+                if (window.__chApp.maxHeight) { fit(); window.addEventListener('resize', fit); }        // the phone's window is as high as the card
+                else for (const e of [host, $('card')]) e.classList.add('fill');                        // the PC's card is as high as the window
             } else {
                 if (!host.isConnected) document.documentElement.appendChild(host);
                 clampPos();
