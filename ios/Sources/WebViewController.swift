@@ -3,8 +3,14 @@ import WebKit
 
 /// Super Chess for iPhone / iPad: chess.com and lichess with the Super Chess userscript, plus an update button. Nothing else.
 final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
-    private static let orange = UIColor(red: 1.0, green: 0.478, blue: 0.0, alpha: 1.0)
-    private static let black = UIColor(red: 0.043, green: 0.043, blue: 0.051, alpha: 1.0)
+    /// The colours of the helper window (userscript/chess-helper.user.js), light and dark.
+    private static func grey(_ light: CGFloat, _ dark: CGFloat) -> UIColor {
+        return UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: dark / 255, alpha: 1) : UIColor(white: light / 255, alpha: 1) }
+    }
+    private static let background = grey(251, 26)
+    private static let control = grey(236, 47)
+    private static let text = grey(23, 242)
+    private static let quiet = grey(107, 163)
     private static let scriptURL = URL(string: "https://raw.githubusercontent.com/hhhhhahajnzannzj/chess-helper/main/userscript/chess-helper.user.js")!
     private static let releaseAPI = URL(string: "https://api.github.com/repos/hhhhhahajnzannzj/chess-helper/releases/latest")!
     private static let releasePage = URL(string: "https://github.com/hhhhhahajnzannzj/chess-helper/releases/latest")!
@@ -45,7 +51,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = WebViewController.black
+        view.backgroundColor = WebViewController.background
 
         let controller = WKUserContentController()
         controller.add(self, name: "eng")
@@ -60,7 +66,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
-        web.backgroundColor = WebViewController.black
+        web.backgroundColor = WebViewController.background
         web.translatesAutoresizingMaskIntoConstraints = false
 
         engine = EngineHost(container: view)
@@ -69,16 +75,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         bar = UIStackView(arrangedSubviews: [
             makeButton("chess.com", #selector(openChessCom)),
             makeButton("lichess", #selector(openLichess)),
-            makeButton("Reload", #selector(reload)),
-            makeButton("Update", #selector(update))
+            makeButton("Reload", #selector(reload), icon: "arrow.clockwise"),
+            makeButton("Update", #selector(update), icon: "arrow.down.to.line")
         ])
         bar.axis = .horizontal
-        bar.distribution = .fillEqually
-        bar.spacing = 6
+        bar.distribution = .fill
+        bar.arrangedSubviews[0].widthAnchor.constraint(equalTo: bar.arrangedSubviews[1].widthAnchor).isActive = true
+        bar.spacing = 8
         bar.translatesAutoresizingMaskIntoConstraints = false
 
-        status.textColor = UIColor(white: 0.65, alpha: 1)
-        status.font = UIFont.systemFont(ofSize: 11)
+        status.textColor = WebViewController.quiet
+        status.font = UIFont.systemFont(ofSize: 12)
+        status.numberOfLines = 2
         status.textAlignment = .center
         status.translatesAutoresizingMaskIntoConstraints = false
 
@@ -88,13 +96,12 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         let g = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: g.topAnchor, constant: 6),
-            bar.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 8),
-            bar.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -8),
-            bar.heightAnchor.constraint(equalToConstant: 36),
-            status.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 2),
-            status.leadingAnchor.constraint(equalTo: g.leadingAnchor),
-            status.trailingAnchor.constraint(equalTo: g.trailingAnchor),
-            status.heightAnchor.constraint(equalToConstant: 14),
+            bar.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 12),
+            bar.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -12),
+            bar.heightAnchor.constraint(equalToConstant: 40),
+            status.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 4),
+            status.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 12),
+            status.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -12),
             web.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 2),
             web.leadingAnchor.constraint(equalTo: g.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: g.trailingAnchor),
@@ -132,17 +139,34 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         decisionHandler(.allow)
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
-
-    private func makeButton(_ title: String, _ action: Selector) -> UIButton {
-        let b = UIButton(type: .system)
-        b.setTitle(title, for: .normal)
-        b.setTitleColor(WebViewController.black, for: .normal)
-        b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 14)
-        b.backgroundColor = WebViewController.orange
-        b.layer.cornerRadius = 10
+    /// A quiet grey button; with an icon it is a square one and the title is only read aloud.
+    private func makeButton(_ title: String, _ action: Selector, icon: String? = nil) -> UIButton {
+        let b = UIButton(type: .custom)
+        if let name = icon {
+            let size = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
+            b.setImage(UIImage(systemName: name, withConfiguration: size), for: .normal)
+            b.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            b.accessibilityLabel = title
+        } else {
+            b.setTitle(title, for: .normal)
+        }
+        b.tintColor = WebViewController.text
+        b.setTitleColor(WebViewController.text, for: .normal)
+        b.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        b.backgroundColor = WebViewController.control
+        b.layer.cornerRadius = 12
+        b.layer.cornerCurve = .continuous
         b.addTarget(self, action: action, for: .touchUpInside)
+        b.addTarget(self, action: #selector(pressed(_:)), for: [.touchDown, .touchDragEnter])
+        b.addTarget(self, action: #selector(released(_:)), for: [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel])
         return b
+    }
+
+    @objc private func pressed(_ b: UIButton) { scale(b, 0.96) }
+    @objc private func released(_ b: UIButton) { scale(b, 1) }
+    private func scale(_ b: UIButton, _ k: CGFloat) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState],
+                       animations: { b.transform = CGAffineTransform(scaleX: k, y: k) }, completion: nil)
     }
 
     @objc private func openChessCom() { web.load(URLRequest(url: URL(string: "https://www.chess.com/play/computer")!)) }
